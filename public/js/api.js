@@ -1,5 +1,6 @@
 // /api/aizuchi の呼び出し。fetch を注入できるようにしてテスト可能にする。
 import { AIZUCHI_TYPES, API_PATH, BANDS, REQUEST_TIMEOUT_MS } from "./config.js";
+import { FALLBACK_JUDGMENT } from "./judgment.js";
 
 /**
  * @typedef {import("./chat-store.js").AizuchiRequestBody} AizuchiRequestBody
@@ -17,6 +18,36 @@ function isObject(value) {
  * @param {unknown} data
  * @returns {AizuchiReply | null}
  */
+/**
+ * 判定サマリーの形を軽く確かめる。壊れていたらフォールバック扱いにする。
+ * @param {unknown} value
+ * @returns {import("./judgment.js").JudgmentSummary}
+ */
+function parseJudgment(value) {
+  if (!isObject(value) || typeof value.available !== "boolean") return { ...FALLBACK_JUDGMENT };
+  if (!value.available) return { ...FALLBACK_JUDGMENT };
+  return {
+    available: true,
+    final_type: typeof value.final_type === "string" ? value.final_type : "",
+    final_type_label: typeof value.final_type_label === "string" ? value.final_type_label : "",
+    final_band: typeof value.final_band === "string" ? value.final_band : "",
+    raw_type: typeof value.raw_type === "string" ? value.raw_type : null,
+    raw_type_label: typeof value.raw_type_label === "string" ? value.raw_type_label : null,
+    top: Array.isArray(value.top)
+      ? value.top
+          .filter((t) => isObject(t) && typeof t.label === "string" && typeof t.percent === "number")
+          .map((t) => ({ type: typeof t.type === "string" ? t.type : "", label: t.label, percent: t.percent }))
+      : [],
+    is_finished_percent: typeof value.is_finished_percent === "number" ? value.is_finished_percent : null,
+    needs_empathy_percent: typeof value.needs_empathy_percent === "number" ? value.needs_empathy_percent : null,
+    intensity_level: typeof value.intensity_level === "number" ? value.intensity_level : null,
+    intensity_percent: typeof value.intensity_percent === "number" ? value.intensity_percent : null,
+    gated: value.gated === true,
+    note: typeof value.note === "string" ? value.note : null,
+  };
+}
+
+/** @param {unknown} data @returns {AizuchiReply | null} */
 export function parseReply(data) {
   if (!isObject(data)) return null;
   const { messages, aizuchi_type: type, band } = data;
@@ -24,7 +55,7 @@ export function parseReply(data) {
   if (!messages.every((m) => typeof m === "string" && m.trim().length > 0)) return null;
   if (typeof type !== "string" || !AIZUCHI_TYPES.includes(type)) return null;
   if (typeof band !== "string" || !BANDS.includes(band)) return null;
-  return { messages: [...messages], aizuchi_type: type, band };
+  return { messages: [...messages], aizuchi_type: type, band, judgment: parseJudgment(data.judgment) };
 }
 
 /**

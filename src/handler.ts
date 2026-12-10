@@ -5,7 +5,8 @@ import {
   type AssetFetcher,
 } from "./characters";
 import { composeMessages, decide, fallback, type Decision, type Random } from "./decide";
-import { JevError, askJev, buildState, type FetchLike } from "./jev";
+import { JevError, askJev, buildState, type FetchLike, type JevAnswers } from "./jev";
+import { buildJudgmentSummary } from "./summary";
 import type { AizuchiResponse } from "./types";
 import { LIMITS, validateAizuchiRequest } from "./validate";
 
@@ -143,12 +144,13 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
   // いちばん無難な相槌（うなずき・弱）を通常の応答として返す。
   // ログには発話内容やキー、上流の本文を残さない（JevError の message は定型文のみ）。
   let decision: Decision;
+  let answers: JevAnswers | null = null;
   if (!deps.apiKey) {
     log("TYPESAFE_API_KEY is not configured; using fallback aizuchi");
     decision = fallback("unavailable");
   } else {
     try {
-      const answers = await askJev(buildState(input, character), {
+      answers = await askJev(buildState(input, character), {
         apiKey: deps.apiKey,
         fetch: deps.fetch,
         ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
@@ -165,7 +167,12 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
   }
 
   const messages = composeMessages(decision, character, input.recent_aizuchi_texts, deps.random ?? Math.random);
-  const response: AizuchiResponse = { messages, aizuchi_type: decision.type, band: decision.band };
+  const response: AizuchiResponse = {
+    messages,
+    aizuchi_type: decision.type,
+    band: decision.band,
+    judgment: buildJudgmentSummary(answers, decision),
+  };
   return json(response, 200);
 }
 

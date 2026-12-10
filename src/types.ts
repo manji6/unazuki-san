@@ -46,11 +46,43 @@ export interface AizuchiRequest {
   recent_aizuchi_texts: string[];
 }
 
+/** 種類の短い日本語名（クライアントの TYPE_LABELS と同じ） */
+export const AIZUCHI_TYPE_LABELS: Record<AizuchiType, string> = {
+  nod_listen: "うなずき",
+  empathize_positive: "うれしい共感",
+  empathize_negative: "つらい共感",
+  surprise: "おどろき",
+  closing: "しめくくり",
+};
+
+/** 表示用の判定サマリー（各返信の情報アイコンで見せる。生JSONや criteria は含めない） */
+export interface JudgmentSummary {
+  available: boolean;
+  final_type: AizuchiType;
+  final_type_label: string;
+  final_band: Band;
+  /** Jev が選んだ生タイプ（判定が取れなかったときは null） */
+  raw_type: AizuchiType | null;
+  raw_type_label: string | null;
+  /** Jev のタイプ確率の上位（最大3件、percent は整数） */
+  top: { type: AizuchiType; label: string; percent: number }[];
+  is_finished_percent: number | null;
+  needs_empathy_percent: number | null;
+  /** 強さの段階（Score argmax、1〜5）とその確率 */
+  intensity_level: number | null;
+  intensity_percent: number | null;
+  /** 門番で最終タイプをうなずきに倒したか */
+  gated: boolean;
+  /** 門番の理由やフォールバックの説明（なければ null） */
+  note: string | null;
+}
+
 /** クライアントへ返す応答本文 */
 export interface AizuchiResponse {
   messages: string[];
   aizuchi_type: AizuchiType;
   band: Band;
+  judgment: JudgmentSummary;
 }
 
 export function isAizuchiType(value: unknown): value is AizuchiType {

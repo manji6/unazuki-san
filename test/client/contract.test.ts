@@ -218,7 +218,9 @@ describe("判定に失敗しても会話を止めない", () => {
     const third = await talk(store, character!, "3つ目", fetch);
     expect(calls).toBe(3);
     for (const reply of [first, second, third]) {
-      expect(reply).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:/)], aizuchi_type: "nod_listen", band: "弱" });
+      expect(reply).toMatchObject({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:/)], aizuchi_type: "nod_listen", band: "弱" });
+      expect(reply.judgment?.available).toBe(false);
+      expect(reply.judgment?.note).toContain("無難な相槌");
     }
     expect(second.messages[0]).not.toBe(first.messages[0]);
     expect(third.messages[0]).not.toBe(first.messages[0]);

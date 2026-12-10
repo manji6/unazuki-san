@@ -55,7 +55,7 @@ async function expectError(response: Response, status: number, code: string): Pr
 }
 
 describe("POST /api/aizuchi 成功", () => {
-  it("相槌文・最終タイプ・バンドだけを返す", async () => {
+  it("相槌文・最終タイプ・バンドと判定サマリーを返す", async () => {
     const { deps } = setup();
     const response = await handleRequest(post(validRequest()), deps);
     expect(response.status).toBe(200);
@@ -64,6 +64,25 @@ describe("POST /api/aizuchi 成功", () => {
       messages: ["alpha:empathize_positive:中:0"],
       aizuchi_type: "empathize_positive",
       band: "中",
+      judgment: {
+        available: true,
+        final_type: "empathize_positive",
+        final_type_label: "うれしい共感",
+        final_band: "中",
+        raw_type: "empathize_positive",
+        raw_type_label: "うれしい共感",
+        top: [
+          { type: "empathize_positive", label: "うれしい共感", percent: 60 },
+          { type: "nod_listen", label: "うなずき", percent: 10 },
+          { type: "empathize_negative", label: "つらい共感", percent: 10 },
+        ],
+        is_finished_percent: 90,
+        needs_empathy_percent: 90,
+        intensity_level: 3,
+        intensity_percent: 100,
+        gated: false,
+        note: null,
+      },
     });
   });
 
@@ -109,17 +128,23 @@ describe("POST /api/aizuchi 成功", () => {
       }),
     );
     const body = await readJson(await handleRequest(post(validRequest()), deps));
-    expect(body).toEqual({
+    expect(body).toMatchObject({
       messages: ["alpha:surprise:強:0", "alpha:empathize_negative:中:0"],
       aizuchi_type: "surprise",
       band: "強",
+      judgment: { available: true, raw_type: "surprise", final_band: "強", gated: false, note: null },
     });
   });
 
   it("話の途中なら nod_listen・弱", async () => {
     const { deps } = setup({}, jevResponseBody({ choice: "surprise", isFinished: 0.2 }));
     const body = await readJson(await handleRequest(post(validRequest()), deps));
-    expect(body).toEqual({ messages: ["alpha:nod_listen:弱:0"], aizuchi_type: "nod_listen", band: "弱" });
+    expect(body).toMatchObject({
+      messages: ["alpha:nod_listen:弱:0"],
+      aizuchi_type: "nod_listen",
+      band: "弱",
+      judgment: { available: true, raw_type: "surprise", gated: true, note: "話の途中なので、軽いうなずきにしました" },
+    });
   });
 });
 
@@ -258,7 +283,7 @@ async function expectFallback(response: Response, logs: string[] = []): Promise<
   expect(response.status).toBe(200);
   const text = await response.text();
   const body = JSON.parse(text) as Record<string, unknown>;
-  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱" });
+  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
   // 内部エラーの詳細やキーは応答にもログにも出さない。ログに発話内容を残さない。
   expect(text).not.toMatch(/error|Jev|secret/i);
   expect(text).not.toContain(API_KEY);

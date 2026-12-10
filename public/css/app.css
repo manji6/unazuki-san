@@ -326,6 +326,54 @@ button {
   font: var(--footnote);
 }
 
+.message-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.judgment-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--gray-500);
+  cursor: pointer;
+  flex: none;
+}
+
+.judgment-button:hover {
+  background: var(--gray-100);
+  color: var(--gray-700);
+}
+
+.judgment-card {
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--gray-300);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--gray-700);
+  font: var(--footnote);
+  overflow-wrap: anywhere;
+}
+
+.judgment-line {
+  margin: 0;
+}
+
+.judgment-line + .judgment-line {
+  margin-top: 2px;
+}
+
 .bubble {
   max-width: 100%;
   padding: 8px 12px;

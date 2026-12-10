@@ -16,7 +16,8 @@ describe("requestAizuchi", () => {
   it("POST /api/aizuchi に JSON で送り、応答を返す", async () => {
     const fetch = vi.fn(async () => jsonResponse({ messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" }));
     const result = await requestAizuchi(body, { fetch });
-    expect(result).toEqual({ messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" });
+    expect(result).toMatchObject({ messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" });
+    expect(result?.judgment?.available).toBe(false);
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(API_PATH);
     expect(init.method).toBe("POST");
@@ -57,6 +58,40 @@ describe("requestAizuchi", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("parseReply の判定サマリー", () => {
+  it("サーバーの判定サマリーを受け取る", () => {
+    const reply = parseReply({
+      messages: ["a"],
+      aizuchi_type: "empathize_positive",
+      band: "中",
+      judgment: {
+        available: true,
+        final_type: "empathize_positive",
+        final_type_label: "うれしい共感",
+        final_band: "中",
+        raw_type: "empathize_positive",
+        raw_type_label: "うれしい共感",
+        top: [{ type: "empathize_positive", label: "うれしい共感", percent: 60 }],
+        is_finished_percent: 90,
+        needs_empathy_percent: 80,
+        intensity_level: 3,
+        intensity_percent: 70,
+        gated: false,
+        note: null,
+      },
+    });
+    expect(reply?.judgment?.available).toBe(true);
+    expect(reply?.judgment?.top[0]).toEqual({ type: "empathize_positive", label: "うれしい共感", percent: 60 });
+    expect(reply?.judgment?.is_finished_percent).toBe(90);
+  });
+
+  it("判定サマリーが無ければフォールバック扱いにする", () => {
+    const reply = parseReply({ messages: ["a"], aizuchi_type: "nod_listen", band: "弱" });
+    expect(reply?.judgment?.available).toBe(false);
+    expect(reply?.judgment?.note).toContain("無難な相槌");
   });
 });
 
