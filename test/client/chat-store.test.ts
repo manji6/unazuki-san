@@ -84,7 +84,9 @@ describe("判定を受け取れなかったときの無難な相槌", () => {
   it("選択中キャラクターの nod_listen・弱から1文を返す", () => {
     const conversation = createChatStore().get("alpha");
     const reply = fallbackReply(conversation, character, () => 0);
-    expect(reply).toEqual({ messages: [nodWeak[0]], aizuchi_type: "nod_listen", band: "弱" });
+    expect(reply).toMatchObject({ messages: [nodWeak[0]], aizuchi_type: "nod_listen", band: "弱" });
+    expect(reply?.judgment?.available).toBe(false);
+    expect(reply?.judgment?.note).toContain("無難な相槌");
   });
 
   it("直近2回の相槌と被らない文を選ぶ", () => {

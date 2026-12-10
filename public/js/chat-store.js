@@ -1,5 +1,6 @@
 // キャラクターごとの会話状態（メモリ内のみ。リロードで消える）。DOM に依存しない。
 import { LIMITS } from "./config.js";
+import { FALLBACK_JUDGMENT } from "./judgment.js";
 
 /** 判定を受け取れなかったときに返す相槌の種類と強さ */
 export const FALLBACK_TYPE = "nod_listen";
@@ -15,6 +16,7 @@ export const FALLBACK_BAND = "弱";
  * @property {"friend"} role
  * @property {string} text
  * @property {number} replyTo 返答元のユーザー発話ID（2連バブルは同じ値）
+ * @property {import("./judgment.js").JudgmentSummary} [judgment] 判定サマリー（返信グループの先頭だけ）
  * @typedef {UserMessage | FriendMessage} ChatMessage
  * @typedef {object} Conversation
  * @property {string} characterId
@@ -31,7 +33,7 @@ export const FALLBACK_BAND = "弱";
  * @property {number} consecutive_user_messages
  * @property {string | null} last_aizuchi_type
  * @property {string[]} recent_aizuchi_texts
- * @typedef {{ messages: string[], aizuchi_type: string, band: string }} AizuchiReply
+ * @typedef {{ messages: string[], aizuchi_type: string, band: string, judgment?: import("./judgment.js").JudgmentSummary }} AizuchiReply
  */
 
 /** 文字数（サロゲートペアを1文字として数える。サーバーと同じ数え方） */
@@ -171,7 +173,7 @@ export function fallbackReply(conversation, character, random) {
   const index = Math.min(Math.max(Math.floor(random() * pool.length), 0), pool.length - 1);
   const text = pool[index];
   if (text === undefined) return null;
-  return { messages: [text], aizuchi_type: FALLBACK_TYPE, band: FALLBACK_BAND };
+  return { messages: [text], aizuchi_type: FALLBACK_TYPE, band: FALLBACK_BAND, judgment: { ...FALLBACK_JUDGMENT } };
 }
 
 /**
@@ -195,11 +197,12 @@ export function acceptReply(conversation, reply) {
  * @param {Conversation} conversation
  * @param {number} replyTo
  * @param {string} text
+ * @param {import("./judgment.js").JudgmentSummary} [judgment] 返信グループの先頭にだけ渡す
  * @returns {FriendMessage}
  */
-export function appendFriendMessage(store, conversation, replyTo, text) {
+export function appendFriendMessage(store, conversation, replyTo, text, judgment) {
   /** @type {FriendMessage} */
-  const message = { id: store.nextId(), role: "friend", text, replyTo };
+  const message = { id: store.nextId(), role: "friend", text, replyTo, ...(judgment ? { judgment } : {}) };
   conversation.messages.push(message);
   return message;
 }

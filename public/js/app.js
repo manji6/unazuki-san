@@ -193,7 +193,7 @@ async function deliver(conversation, message) {
       await wait(DOUBLE_BUBBLE_GAP_MS);
     }
     conversation.typing = false;
-    appendFriendMessage(store, conversation, message.id, text);
+    appendFriendMessage(store, conversation, message.id, text, index === 0 ? reply.judgment : undefined);
     refresh(conversation);
   }
   finishSend(conversation);
