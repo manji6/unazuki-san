@@ -75,6 +75,7 @@ describe("parseReply の判定サマリー", () => {
         raw_type: "empathize_positive",
         raw_type_label: "うれしい共感",
         top: [{ type: "empathize_positive", label: "うれしい共感", percent: 60 }],
+        confidence_percent: 88,
         is_finished_percent: 90,
         needs_empathy_percent: 80,
         intensity_level: 3,
@@ -86,6 +87,7 @@ describe("parseReply の判定サマリー", () => {
     expect(reply?.judgment?.available).toBe(true);
     expect(reply?.judgment?.top[0]).toEqual({ type: "empathize_positive", label: "うれしい共感", percent: 60 });
     expect(reply?.judgment?.is_finished_percent).toBe(90);
+    expect(reply?.judgment?.confidence_percent).toBe(88);
   });
 
   it("判定サマリーが無ければフォールバック扱いにする", () => {

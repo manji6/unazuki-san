@@ -9,6 +9,7 @@ export const FALLBACK_JUDGMENT = Object.freeze({
   raw_type: null,
   raw_type_label: null,
   top: [],
+  confidence_percent: null,
   is_finished_percent: null,
   needs_empathy_percent: null,
   intensity_level: null,
@@ -26,6 +27,7 @@ export const FALLBACK_JUDGMENT = Object.freeze({
  * @property {string | null} raw_type
  * @property {string | null} raw_type_label
  * @property {{ type: string, label: string, percent: number }[]} top
+ * @property {number | null} confidence_percent
  * @property {number | null} is_finished_percent
  * @property {number | null} needs_empathy_percent
  * @property {number | null} intensity_level
@@ -46,6 +48,9 @@ export function judgmentLines(summary) {
   const lines = [`最終: ${summary.final_type_label}・${summary.final_band}`];
   if (summary.top.length > 0) {
     lines.push(`Jevの候補: ${summary.top.map((t) => `${t.label} ${t.percent}%`).join(" / ")}`);
+  }
+  if (summary.confidence_percent !== null && summary.confidence_percent !== undefined) {
+    lines.push(`判定の確信度: ${summary.confidence_percent}%`);
   }
   if (summary.is_finished_percent !== null && summary.needs_empathy_percent !== null) {
     lines.push(`話し終えた ${summary.is_finished_percent}% ・ 同調 ${summary.needs_empathy_percent}%`);

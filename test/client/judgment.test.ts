@@ -15,6 +15,7 @@ describe("judgmentLines", () => {
       raw_type: "empathize_negative",
       raw_type_label: "つらい共感",
       top: [{ type: "empathize_negative", label: "つらい共感", percent: 97 }],
+      confidence_percent: 76,
       is_finished_percent: 46,
       needs_empathy_percent: 82,
       intensity_level: 3,
@@ -24,6 +25,7 @@ describe("judgmentLines", () => {
     });
     expect(lines[0]).toBe("最終: つらい共感・弱");
     expect(lines.some((l) => l.includes("97%"))).toBe(true);
+    expect(lines.some((l) => l.includes("判定の確信度: 76%"))).toBe(true);
     expect(lines.some((l) => l.includes("話し終えた 46%"))).toBe(true);
     expect(lines.at(-1)).toContain("弱めの共感");
   });

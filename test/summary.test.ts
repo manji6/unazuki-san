@@ -17,6 +17,7 @@ describe("buildJudgmentSummary", () => {
     expect(summary.available).toBe(true);
     expect(summary.final_type_label).toBe("うれしい共感");
     expect(summary.top[0]).toEqual({ type: "empathize_positive", label: "うれしい共感", percent: 60 });
+    expect(summary.confidence_percent).toBe(90);
     expect(summary.is_finished_percent).toBe(90);
     expect(summary.needs_empathy_percent).toBe(90);
     expect(summary.intensity_level).toBe(3);
@@ -31,6 +32,7 @@ describe("buildJudgmentSummary", () => {
     expect(summary.final_type).toBe("nod_listen");
     expect(summary.raw_type).toBe("surprise");
     expect(summary.gated).toBe(true);
+    expect(summary.confidence_percent).toBe(94);
     expect(summary.note).toBe("話の途中なので、軽いうなずきにしました");
   });
 
@@ -46,6 +48,7 @@ describe("buildJudgmentSummary", () => {
   it("判定が取れなかった場合は available=false で無難な相槌の説明になる", () => {
     const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null });
     expect(summary.available).toBe(false);
+    expect(summary.confidence_percent).toBeNull();
     expect(summary.raw_type).toBeNull();
     expect(summary.top).toEqual([]);
     expect(summary.note).toContain("無難な相槌");

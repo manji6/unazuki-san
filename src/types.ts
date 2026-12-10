@@ -66,6 +66,8 @@ export interface JudgmentSummary {
   raw_type_label: string | null;
   /** Jev のタイプ確率の上位（最大3件、percent は整数） */
   top: { type: AizuchiType; label: string; percent: number }[];
+  /** Jev のタイプ判定の確信度（aizuchi_type.confidence を % 化。判定が取れなかったときは null） */
+  confidence_percent: number | null;
   is_finished_percent: number | null;
   needs_empathy_percent: number | null;
   /** 強さの段階（Score argmax、1〜5）とその確率 */
