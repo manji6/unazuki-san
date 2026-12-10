@@ -85,6 +85,18 @@ describe("サーバーとの一致", () => {
     expect(cases).toBeGreaterThan(900);
   });
 
+  it("言いかけでも共感がはっきりしていれば、図解も種類を保って「弱」", () => {
+    const walk = walkGates({
+      selectedType: "empathize_negative",
+      confidence: 0.94,
+      isFinished: 0.25,
+      needsEmpathy: 0.84,
+      intensityProbabilities: [0, 0, 0, 1, 0],
+    });
+    expect(walk).toMatchObject({ type: "empathize_negative", band: "弱", level: null });
+    expect(walk.steps).toEqual([{ id: "finished", passed: false, skipped: false }]);
+  });
+
   it("Score の argmax とバンド", () => {
     expect(intensityLevel([0, 0, 0.27, 0.73, 0])).toBe(4);
     expect(intensityLevel([0.5, 0.5, 0, 0, 0])).toBe(1);

@@ -210,6 +210,7 @@ function gatesSection() {
         "話し終えた？",
         `「話し終えた」が${percent(THRESHOLDS.finished)}以上`,
         percent(EXAMPLE.isFinished),
+        "話の途中でも共感の気持ちがはっきりしていれば、弱めの共感で返す",
       ),
       gate(
         "confidence",
