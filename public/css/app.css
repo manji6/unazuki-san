@@ -19,8 +19,16 @@
   --red-400: #ff334b;
   --white: #ffffff;
 
+  /* 左右余白は LDSM の 16px を基準にし、広い画面だけ少し広げる */
   --margin: 16px;
-  --content-max: 560px;
+  /* シェル（.app）の最大幅。チャットは会話の行長、仕組みは図の一覧性を優先する */
+  --shell-chat-max: 840px;
+  --shell-how-max: 1080px;
+  /* 吹き出しの最大幅（スマホ）。広い画面では下の @media で行長を制限する */
+  --bubble-user-max: 78%;
+  --bubble-friend-max: calc(100% - 44px);
+  /* 読みやすい行長の上限（仕組みページの文章） */
+  --measure: 40em;
   --header-height: 52px;
   --radius-bubble: 18px;
   --font:
@@ -107,18 +115,38 @@ button {
 /* ---------- 全体レイアウト ---------- */
 
 .app {
+  --shell-max: var(--shell-chat-max);
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: var(--content-max);
+  max-width: var(--shell-max);
   height: 100vh;
   height: 100dvh;
   margin: 0 auto;
   background: var(--white);
 }
 
-@media (min-width: 600px) {
-  .app {
+.app[data-page="how"] {
+  --shell-max: var(--shell-how-max);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --margin: 24px;
+    --bubble-user-max: min(68%, 560px);
+    --bubble-friend-max: min(68%, 560px);
+  }
+}
+
+/* シェルが画面幅より狭くなったら、背景との境界を線で示す */
+@media (min-width: 841px) {
+  .app[data-page="chat"] {
+    border-inline: 1px solid var(--gray-300);
+  }
+}
+
+@media (min-width: 1081px) {
+  .app[data-page="how"] {
     border-inline: 1px solid var(--gray-300);
   }
 }
@@ -249,6 +277,7 @@ button {
   color: var(--gray-600);
   font: var(--footnote);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .messages {
@@ -288,7 +317,7 @@ button {
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  max-width: calc(100% - 44px);
+  max-width: var(--bubble-friend-max);
 }
 
 .message-name {
@@ -315,57 +344,22 @@ button {
 }
 
 .bubble--user {
-  max-width: min(78%, 100%);
+  max-width: var(--bubble-user-max);
   background: var(--green-500);
   color: var(--gray-900);
 }
 
-.message--failed .bubble--user {
-  opacity: 0.75;
-}
-
-.send-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px 8px;
-  max-width: 100%;
-  margin-top: 4px;
-  font: var(--footnote);
-  color: var(--gray-900);
-}
-
-.send-error-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--red-400);
-  color: var(--white);
-  font-weight: 700;
-  font-size: 11px;
-  line-height: 1;
-}
-
-.send-error-text {
-  overflow-wrap: anywhere;
-}
-
-.retry-button,
 .text-button {
-  min-height: 32px;
-  padding: 4px 12px;
+  min-height: 44px;
+  padding: 4px 16px;
   border: 1px solid var(--gray-400);
-  border-radius: 16px;
+  border-radius: 22px;
   background: var(--white);
   color: var(--gray-900);
   font: var(--footnote);
   font-weight: 600;
 }
 
-.retry-button:hover,
 .text-button:hover {
   background: var(--gray-100);
 }
@@ -582,6 +576,15 @@ button {
   gap: 32px;
   padding: 20px max(var(--margin), env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom))
     max(var(--margin), env(safe-area-inset-left));
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 768px) {
+  .how-inner {
+    gap: 40px;
+    padding-top: 28px;
+    padding-bottom: max(48px, env(safe-area-inset-bottom));
+  }
 }
 
 .how-title {
@@ -597,6 +600,7 @@ button {
 }
 
 .how-lead {
+  max-width: var(--measure);
   margin-top: -20px;
   font: var(--callout);
   color: var(--gray-700);
@@ -627,6 +631,7 @@ button {
 
 .how-text,
 .how-note {
+  max-width: var(--measure);
   font: var(--callout);
   color: var(--gray-700);
 }
@@ -693,6 +698,30 @@ button {
   font: var(--footnote);
 }
 
+/* 広い画面では番号順に横へ並べて一望できるようにする（2列 → 3列×2段）。
+   下向き矢印は段組みでは向きが合わなくなるので外し、順序は番号で示す。 */
+@media (min-width: 600px) {
+  .flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .flow-step + .flow-step::before {
+    content: none;
+  }
+
+  .flow-index {
+    background: var(--gray-900);
+    color: var(--white);
+  }
+}
+
+@media (min-width: 960px) {
+  .flow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .callout {
   padding: 10px 12px;
   border-radius: 12px;
@@ -714,7 +743,7 @@ button {
 }
 
 .bubble--static {
-  max-width: 90%;
+  max-width: min(90%, 560px);
 }
 
 .question-grid {
@@ -941,6 +970,24 @@ button {
   font-weight: 600;
 }
 
+/* 広い画面: 上から順に進む縦の流れは保ち、横に伸びすぎない幅で「いいえ」側にも余裕を持たせる */
+@media (min-width: 768px) {
+  .gates,
+  .gate-result {
+    max-width: 760px;
+  }
+
+  .gate {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 15em);
+    column-gap: 16px;
+  }
+
+  .gate-no::before {
+    left: -16px;
+    width: 16px;
+  }
+}
+
 /* 4. 辞書マトリクス */
 .matrix-wrap {
   overflow-x: auto;
@@ -1002,6 +1049,27 @@ button {
   font-weight: 600;
 }
 
+/* 広い画面: 全幅を使い、表の文字を本文に近い大きさで読めるようにする */
+@media (min-width: 768px) {
+  .matrix {
+    font: var(--callout);
+  }
+
+  .matrix caption {
+    padding: 12px 16px 8px;
+    font: var(--footnote);
+  }
+
+  .matrix th,
+  .matrix td {
+    padding: 10px 14px;
+  }
+
+  .matrix tbody th {
+    width: 8em;
+  }
+}
+
 /* 5. 検証の数字 */
 .stats {
   display: grid;
@@ -1027,6 +1095,24 @@ button {
 .stat-label {
   color: var(--gray-600);
   font: var(--footnote);
+}
+
+@media (min-width: 768px) {
+  .stats {
+    gap: 12px;
+  }
+
+  .stat {
+    padding: 16px 12px;
+  }
+
+  .stat-value {
+    font: 600 22px / 28px var(--font);
+  }
+
+  .stat-label {
+    font: var(--callout);
+  }
 }
 
 .miss {

@@ -4,7 +4,7 @@ import {
   loadCharacter,
   type AssetFetcher,
 } from "./characters";
-import { composeMessages, decide, type Random } from "./decide";
+import { composeMessages, decide, fallback, type Decision, type Random } from "./decide";
 import { JevError, askJev, buildState, type FetchLike } from "./jev";
 import type { AizuchiResponse } from "./types";
 import { LIMITS, validateAizuchiRequest } from "./validate";
@@ -33,12 +33,12 @@ type ErrorCode =
   | "payload_too_large"
   | "invalid_request"
   | "unknown_character"
-  | "service_unavailable"
-  | "upstream_error"
-  | "upstream_timeout"
   | "internal_error";
 
-/** 利用者向けの短いメッセージ。内部詳細は含めない。 */
+/**
+ * 検証・ルーティング用の短いメッセージ。内部詳細は含めない。
+ * Jev の失敗はエラーにせず、無難な相槌で応答する（handleAizuchi 参照）。
+ */
 const ERROR_MESSAGES: Record<ErrorCode, string> = {
   not_found: "見つかりませんでした。",
   method_not_allowed: "この方法では送信できません。",
@@ -47,10 +47,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   payload_too_large: "送信内容が長すぎます。",
   invalid_request: "送信内容が正しくありません。",
   unknown_character: "その相手は見つかりませんでした。",
-  service_unavailable: "いまは相槌を返せません。しばらくしてからお試しください。",
-  upstream_error: "相槌を考えられませんでした。もう一度送ってください。",
-  upstream_timeout: "相槌に時間がかかりすぎました。もう一度送ってください。",
-  internal_error: "問題が発生しました。もう一度送ってください。",
+  internal_error: "問題が発生しました。",
 };
 
 const BASE_HEADERS = {
@@ -133,11 +130,6 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
   if (!validated.ok) return errorResponse("invalid_request", 400);
   const input = validated.value;
 
-  if (!deps.apiKey) {
-    log("TYPESAFE_API_KEY is not configured");
-    return errorResponse("service_unavailable", 503);
-  }
-
   let character;
   try {
     character = await loadCharacter(deps.assets, input.character_id);
@@ -147,25 +139,31 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
     return errorResponse("internal_error", 500);
   }
 
-  let answers;
-  try {
-    answers = await askJev(buildState(input, character), {
-      apiKey: deps.apiKey,
-      fetch: deps.fetch,
-      ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
-    });
-  } catch (error) {
-    if (error instanceof JevError) {
-      log(error.message);
-      return error.kind === "timeout"
-        ? errorResponse("upstream_timeout", 504)
-        : errorResponse("upstream_error", 502);
+  // ここから先は入力もキャラクターも正しい。判定が得られなくても会話を止めず、
+  // いちばん無難な相槌（うなずき・弱）を通常の応答として返す。
+  // ログには発話内容やキー、上流の本文を残さない（JevError の message は定型文のみ）。
+  let decision: Decision;
+  if (!deps.apiKey) {
+    log("TYPESAFE_API_KEY is not configured; using fallback aizuchi");
+    decision = fallback("unavailable");
+  } else {
+    try {
+      const answers = await askJev(buildState(input, character), {
+        apiKey: deps.apiKey,
+        fetch: deps.fetch,
+        ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+      });
+      decision = decide(answers);
+    } catch (error) {
+      log(
+        error instanceof JevError
+          ? `${error.message} (${error.kind}); using fallback aizuchi`
+          : "unexpected error while calling Jev; using fallback aizuchi",
+      );
+      decision = fallback("unavailable");
     }
-    log("unexpected error while calling Jev");
-    return errorResponse("internal_error", 500);
   }
 
-  const decision = decide(answers);
   const messages = composeMessages(decision, character, input.recent_aizuchi_texts, deps.random ?? Math.random);
   const response: AizuchiResponse = { messages, aizuchi_type: decision.type, band: decision.band };
   return json(response, 200);

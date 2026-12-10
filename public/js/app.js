@@ -11,12 +11,11 @@ import {
 import {
   acceptReply,
   appendFriendMessage,
-  beginRetry,
   beginSend,
   buildRequest,
   charLength,
   createChatStore,
-  failSend,
+  fallbackReply,
   finishSend,
   isSending,
   prepareMessage,
@@ -41,6 +40,7 @@ const APP_NAME = "ねぇねぇ聞いてよ！";
 const COUNTER_FROM = LIMITS.maxMessageChars - 100;
 
 const el = {
+  app: query("#app", HTMLElement),
   partnerAvatar: query("#partner-avatar", HTMLImageElement),
   partnerName: query("#partner-name", HTMLElement),
   menuButton: query("#menu-button", HTMLButtonElement),
@@ -72,10 +72,12 @@ let registry = null;
 let currentId = null;
 let composing = false;
 
-const view = createChatView(
-  { list: el.messages, scroller: el.scroller, typing: el.typing, typingAvatar: el.typingAvatar },
-  { onRetry: (id) => void retry(id) },
-);
+const view = createChatView({
+  list: el.messages,
+  scroller: el.scroller,
+  typing: el.typing,
+  typingAvatar: el.typingAvatar,
+});
 
 /** @returns {Character | null} */
 function currentCharacter() {
@@ -140,17 +142,6 @@ function submit() {
   void deliver(conversation, message);
 }
 
-/** @param {number} messageId */
-async function retry(messageId) {
-  const conversation = currentConversation();
-  if (!conversation) return;
-  const message = beginRetry(conversation, messageId);
-  if (!message) return;
-  // 押した「再送する」ボタンは描き直しで消えるので、入力欄へフォーカスを戻す
-  el.input.focus();
-  await deliver(conversation, message);
-}
-
 // ---------- 送受信 ----------
 
 /** 表示中の会話なら描き直す */
@@ -164,6 +155,8 @@ function refresh(/** @type {Conversation} */ conversation, forceScroll = false) 
 
 /**
  * 1送信 = 1リクエスト。ユーザーバブル → タイピング表示（最低時間あり）→ 相槌。
+ * 判定を受け取れなかったとき（通信失敗・タイムアウト・非成功応答・形の違う応答）も
+ * エラーは出さず、選択中キャラクターの辞書から無難な相槌を通常の返信として返す。
  * @param {Conversation} conversation
  * @param {UserMessage} message
  */
@@ -177,18 +170,20 @@ async function deliver(conversation, message) {
   refresh(conversation, true);
   if (conversation === currentConversation()) announce(`${name}が入力中`);
 
-  const result = await requestAizuchi(buildRequest(conversation, message), {
+  const received = await requestAizuchi(buildRequest(conversation, message), {
     fetch: (input, init) => fetch(input, init),
   });
   await wait(remainingDelay(startedAt, performance.now(), minimum));
 
-  if (!result.ok) {
-    failSend(conversation, message.id, result.message);
-    refresh(conversation, true);
+  const reply = received ?? (character ? fallbackReply(conversation, character, Math.random) : null);
+  if (!reply) {
+    // キャラクター辞書がない（初期ロード失敗）場合だけ。会話は止めずに入力を戻す。
+    finishSend(conversation);
+    refresh(conversation);
     return;
   }
 
-  const texts = acceptReply(conversation, message.id, result.value);
+  const texts = acceptReply(conversation, reply);
   for (const [index, text] of texts.entries()) {
     if (index > 0) {
       conversation.typing = true;
@@ -259,6 +254,8 @@ function renderHeader() {
 function showRoute(options = {}) {
   const route = parseRoute(location.hash);
   const character = currentCharacter();
+  // ページごとにシェル幅を変える（CSS の .app[data-page]）
+  el.app.dataset.page = route;
   el.chatPage.hidden = route !== "chat";
   el.howPage.hidden = route !== "how";
   document.title = route === "how" ? `仕組み - ${APP_NAME}` : APP_NAME;

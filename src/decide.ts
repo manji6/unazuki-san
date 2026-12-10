@@ -19,7 +19,9 @@ export type DecisionReason =
   | "not_finished"
   | "low_confidence"
   | "no_empathy_needed"
-  | "selected";
+  | "selected"
+  /** Jev から判定を得られなかった（上流の失敗・タイムアウト・不正応答・設定不足） */
+  | "unavailable";
 
 export interface Decision {
   type: AizuchiType;
@@ -48,7 +50,8 @@ export function bandForLevel(level: number): Band {
   return "強";
 }
 
-function fallback(reason: DecisionReason): Decision {
+/** いちばん無難な相槌（うなずき・弱）。迷ったときや判定できなかったときに使う。 */
+export function fallback(reason: DecisionReason): Decision {
   return { type: "nod_listen", band: "弱", reason, followUp: null };
 }
 

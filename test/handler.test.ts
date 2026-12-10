@@ -253,17 +253,39 @@ describe("レート制限", () => {
   });
 });
 
+/** いちばん無難な相槌（alpha の nod_listen・弱）が通常の応答として返ったことを確かめる */
+async function expectFallback(response: Response, logs: string[] = []): Promise<Record<string, unknown>> {
+  expect(response.status).toBe(200);
+  const text = await response.text();
+  const body = JSON.parse(text) as Record<string, unknown>;
+  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱" });
+  // 内部エラーの詳細やキーは応答にもログにも出さない。ログに発話内容を残さない。
+  expect(text).not.toMatch(/error|Jev|secret/i);
+  expect(text).not.toContain(API_KEY);
+  const logText = logs.join("\n");
+  expect(logText).not.toContain(API_KEY);
+  expect(logText).not.toContain(validRequest().latest_user_message as string);
+  expect(logText).not.toContain("secret detail");
+  return body;
+}
+
 describe("サーバー側の異常", () => {
-  it("API キー未設定は 503 で、Jev を呼ばない", async () => {
+  it("API キー未設定でも、Jev を呼ばずに無難な相槌を返す", async () => {
     const { deps, fetch, logs } = setup({ apiKey: undefined });
-    await expectError(await handleRequest(post(validRequest()), deps), 503, "service_unavailable");
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
     expect(fetch.calls).toHaveLength(0);
     expect(logs.join("\n")).toContain("TYPESAFE_API_KEY");
   });
 
-  it("API キーが空文字でも 503", async () => {
-    const { deps } = setup({ apiKey: "" });
-    await expectError(await handleRequest(post(validRequest()), deps), 503, "service_unavailable");
+  it("API キーが空文字でも無難な相槌を返す", async () => {
+    const { deps, logs } = setup({ apiKey: "" });
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
+  });
+
+  it("API キー未設定でも、不正な入力・未登録キャラクターは検証で弾く", async () => {
+    const { deps } = setup({ apiKey: undefined });
+    await expectError(await handleRequest(post(validRequest({ recent_turns: "x" })), deps), 400, "invalid_request");
+    await expectError(await handleRequest(post(validRequest({ character_id: "nobody" })), deps), 400, "unknown_character");
   });
 
   it("キャラクターデータ不備は 500 で、詳細を返さない", async () => {
@@ -278,13 +300,13 @@ describe("サーバー側の異常", () => {
   });
 });
 
-describe("Jev の異常", () => {
-  it.each([400, 401, 422, 429, 500, 503])("Jev が %i なら 502 で、上流の本文やキーを漏らさない", async (status) => {
+describe("Jev の異常（エラーにせず、無難な相槌を返す）", () => {
+  it.each([400, 401, 422, 429, 500, 503])("Jev が %i でも nod_listen・弱で、上流の本文やキーを漏らさない", async (status) => {
     const fetch = mockFetch(() => jsonResponse({ error: `secret detail ${API_KEY}` }, status));
     const { deps, logs } = setup({ fetch });
-    const text = await expectError(await handleRequest(post(validRequest()), deps), 502, "upstream_error");
-    expect(text).not.toContain("secret detail");
-    expect(logs.join("\n")).not.toContain(API_KEY);
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
+    expect(fetch.calls).toHaveLength(1);
+    expect(logs.join("\n")).toContain(String(status));
   });
 
   it.each([
@@ -316,35 +338,61 @@ describe("Jev の異常", () => {
       b.answers.intensity.score = null;
       return b;
     })()],
-  ])("不正な応答（%s）は 502", async (_, body) => {
-    const { deps } = setup({}, body);
-    await expectError(await handleRequest(post(validRequest()), deps), 502, "upstream_error");
+  ])("不正な応答（%s）でも nod_listen・弱", async (_, body) => {
+    const { deps, logs } = setup({}, body);
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
   });
 
-  it("JSON でない応答は 502", async () => {
+  it("JSON でない応答でも nod_listen・弱", async () => {
     const fetch = mockFetch(() => new Response("<html>oops</html>", { status: 200 }));
-    const { deps } = setup({ fetch });
-    await expectError(await handleRequest(post(validRequest()), deps), 502, "upstream_error");
+    const { deps, logs } = setup({ fetch });
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
   });
 
-  it("通信失敗は 502", async () => {
+  it("通信失敗でも nod_listen・弱", async () => {
     const fetch = mockFetch(() => Promise.reject(new TypeError("network down")));
-    const { deps } = setup({ fetch });
-    await expectError(await handleRequest(post(validRequest()), deps), 502, "upstream_error");
+    const { deps, logs } = setup({ fetch });
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
   });
 
-  it("タイムアウトで中断し 504", async () => {
+  it("fetch が想定外の例外を投げても nod_listen・弱で、例外の内容を漏らさない", async () => {
+    const fetch = mockFetch(() => {
+      throw new Error(`boom ${API_KEY}`);
+    });
+    const { deps, logs } = setup({ fetch });
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
+  });
+
+  it("タイムアウトで中断し、既定時間を延ばさず nod_listen・弱を返す（再試行しない）", async () => {
     const fetch = mockFetch(
       ({ init }) =>
         new Promise<Response>((_, reject) => {
           init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
         }),
     );
-    const { deps } = setup({ fetch, timeoutMs: 20 });
+    const { deps, logs } = setup({ fetch, timeoutMs: 20 });
     const started = Date.now();
-    await expectError(await handleRequest(post(validRequest()), deps), 504, "upstream_timeout");
+    await expectFallback(await handleRequest(post(validRequest()), deps), logs);
     expect(Date.now() - started).toBeLessThan(2000);
+    expect(fetch.calls).toHaveLength(1);
     expect(fetch.calls[0]!.init.signal?.aborted).toBe(true);
+    expect(logs.join("\n")).toContain("timeout");
+  });
+
+  it("フォールバックも直近2回の相槌を避ける（連続失敗でも同じ文を連打しない）", async () => {
+    const fetch = mockFetch(() => jsonResponse({}, 500));
+    const { deps } = setup({ fetch });
+    const recent: string[] = [];
+    const seen: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const response = await handleRequest(post(validRequest({ recent_aizuchi_texts: recent.slice(-2) })), deps);
+      const body = await expectFallback(response);
+      const text = (body.messages as string[])[0]!;
+      expect(recent.slice(-2)).not.toContain(text);
+      seen.push(text);
+      recent.push(text);
+    }
+    expect(new Set(seen).size).toBeGreaterThanOrEqual(3);
   });
 
   it("応答が間に合えばタイマーを残さない", async () => {

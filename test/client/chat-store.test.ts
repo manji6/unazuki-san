@@ -2,18 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   acceptReply,
   appendFriendMessage,
-  beginRetry,
   beginSend,
   buildRequest,
-  canRetry,
   createChatStore,
-  failSend,
+  fallbackReply,
   finishSend,
   isSending,
   prepareMessage,
   toTurns,
 } from "../../public/js/chat-store.js";
 import { validateAizuchiRequest } from "../../src/validate";
+import { makeCharacterData } from "../helpers";
 
 type Store = ReturnType<typeof createChatStore>;
 type Conversation = ReturnType<Store["get"]>;
@@ -22,7 +21,7 @@ type Conversation = ReturnType<Store["get"]>;
 function exchange(store: Store, conversation: Conversation, text: string, replies: string[], type = "nod_listen") {
   const message = beginSend(store, conversation, text);
   if (!message) throw new Error("send blocked");
-  const texts = acceptReply(conversation, message.id, { messages: replies, aizuchi_type: type, band: "弱" });
+  const texts = acceptReply(conversation, { messages: replies, aizuchi_type: type, band: "弱" });
   for (const reply of texts) appendFriendMessage(store, conversation, message.id, reply);
   finishSend(conversation);
   return message;
@@ -60,51 +59,79 @@ describe("送信と二重送信防止", () => {
   it("相槌を表示し終えるまで送信中のまま", () => {
     const store = createChatStore();
     const conversation = store.get("alpha");
-    const message = beginSend(store, conversation, "聞いて")!;
-    acceptReply(conversation, message.id, { messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" });
+    beginSend(store, conversation, "聞いて");
+    acceptReply(conversation, { messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" });
     expect(isSending(conversation)).toBe(true);
     finishSend(conversation);
     expect(isSending(conversation)).toBe(false);
   });
 });
 
-describe("エラーと再試行", () => {
-  it("失敗してもユーザー発話は残り、同じ発話を再送できる（重複しない）", () => {
-    const store = createChatStore();
-    const conversation = store.get("alpha");
-    const message = beginSend(store, conversation, "聞いてよ")!;
-    failSend(conversation, message.id, "もう一度送ってください。");
+describe("判定を受け取れなかったときの無難な相槌", () => {
+  const character = makeCharacterData("alpha") as { dictionary: Record<string, Record<string, string[]>> };
+  const nodWeak = character.dictionary.nod_listen!["弱"]!;
 
-    expect(conversation.messages).toHaveLength(1);
-    expect(message.status).toBe("failed");
-    expect(message.error).toBe("もう一度送ってください。");
-    expect(isSending(conversation)).toBe(false);
-    expect(canRetry(conversation, message)).toBe(true);
+  /** 失敗時と同じ流れ（fallbackReply → acceptReply → 表示）で1往復する */
+  function failedExchange(store: Store, conversation: Conversation, text: string, random = () => 0) {
+    const message = beginSend(store, conversation, text)!;
+    const reply = fallbackReply(conversation, character, random);
+    if (!reply) throw new Error("no fallback");
+    for (const t of acceptReply(conversation, reply)) appendFriendMessage(store, conversation, message.id, t);
+    finishSend(conversation);
+    return reply;
+  }
 
-    const retried = beginRetry(conversation, message.id);
-    expect(retried).toBe(message);
-    expect(message.status).toBe("pending");
-    expect(conversation.messages).toHaveLength(1);
-    expect(buildRequest(conversation, message)).toMatchObject({
-      latest_user_message: "聞いてよ",
-      recent_turns: [],
-      consecutive_user_messages: 1,
-    });
+  it("選択中キャラクターの nod_listen・弱から1文を返す", () => {
+    const conversation = createChatStore().get("alpha");
+    const reply = fallbackReply(conversation, character, () => 0);
+    expect(reply).toEqual({ messages: [nodWeak[0]], aizuchi_type: "nod_listen", band: "弱" });
   });
 
-  it("送信中や、後に別の発話を送った失敗は再送できない", () => {
+  it("直近2回の相槌と被らない文を選ぶ", () => {
+    const conversation = createChatStore().get("alpha");
+    conversation.recentAizuchiTexts = [nodWeak[0]!, nodWeak[1]!];
+    for (let i = 0; i < 20; i++) {
+      const reply = fallbackReply(conversation, character, () => i / 20)!;
+      expect([nodWeak[0], nodWeak[1]]).not.toContain(reply.messages[0]);
+    }
+  });
+
+  it("セルの全文が直近と被るならセル全体から選び、空なら null", () => {
+    const conversation = createChatStore().get("alpha");
+    conversation.recentAizuchiTexts = ["a", "b"];
+    const small = { dictionary: { nod_listen: { 弱: ["a", "b"] } } };
+    expect(fallbackReply(conversation, small, () => 0)?.messages).toEqual(["a"]);
+    expect(fallbackReply(conversation, { dictionary: { nod_listen: { 弱: [] } } }, () => 0)).toBeNull();
+    expect(fallbackReply(conversation, { dictionary: {} }, () => 0)).toBeNull();
+  });
+
+  it("連続して失敗しても同じ文を連打せず、履歴・last type・直近相槌が nod_listen として一貫する", () => {
     const store = createChatStore();
     const conversation = store.get("alpha");
-    const failed = beginSend(store, conversation, "1つ目")!;
-    failSend(conversation, failed.id, "x");
-    const next = beginSend(store, conversation, "2つ目")!;
-    expect(beginRetry(conversation, failed.id)).toBeNull();
-    expect(canRetry(conversation, failed)).toBe(false);
-    // 失敗した発話も「言ったこと」として連続数に入る
-    expect(buildRequest(conversation, next)).toMatchObject({
-      recent_turns: [{ role: "user", text: "1つ目" }],
-      consecutive_user_messages: 2,
-    });
+    exchange(store, conversation, "あのね", ["alpha:surprise:強:0"], "surprise");
+
+    const texts: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      // 乱数を固定しても、直近2回を避けるので連打にならない
+      const reply = failedExchange(store, conversation, `発話${i}`);
+      const text = reply.messages[0]!;
+      expect(texts.slice(-2)).not.toContain(text);
+      texts.push(text);
+      expect(conversation.lastAizuchiType).toBe("nod_listen");
+      expect(conversation.recentAizuchiTexts.at(-1)).toBe(text);
+    }
+    expect(new Set(texts).size).toBeGreaterThanOrEqual(3);
+
+    // 相手のターンとして履歴に残り、次の送信の本文に入る
+    expect(conversation.messages.filter((m) => m.role === "friend")).toHaveLength(7);
+    expect(isSending(conversation)).toBe(false);
+    const next = beginSend(store, conversation, "最新")!;
+    const body = buildRequest(conversation, next);
+    expect(body.last_aizuchi_type).toBe("nod_listen");
+    expect(body.recent_aizuchi_texts).toEqual(texts.slice(-2));
+    expect(body.recent_turns.at(-1)).toEqual({ role: "friend", text: texts.at(-1) });
+    expect(body.consecutive_user_messages).toBe(1);
+    expect(validateAizuchiRequest(body).ok).toBe(true);
   });
 });
 
@@ -160,10 +187,10 @@ describe("buildRequest", () => {
     const store = createChatStore();
     const conversation = store.get("alpha");
     exchange(store, conversation, "あのね", ["うん"]);
-    const a = beginSend(store, conversation, "1")!;
-    failSend(conversation, a.id, "x");
-    const b = beginSend(store, conversation, "2")!;
-    failSend(conversation, b.id, "x");
+    beginSend(store, conversation, "1");
+    finishSend(conversation);
+    beginSend(store, conversation, "2");
+    finishSend(conversation);
     const c = beginSend(store, conversation, "3")!;
     expect(buildRequest(conversation, c).consecutive_user_messages).toBe(3);
   });
@@ -172,10 +199,10 @@ describe("buildRequest", () => {
 describe("toTurns", () => {
   it("別々の返答の相槌は別ターンのまま", () => {
     const turns = toTurns([
-      { id: 1, role: "user", text: "a", status: "sent", error: null },
+      { id: 1, role: "user", text: "a" },
       { id: 2, role: "friend", text: "x", replyTo: 1 },
       { id: 3, role: "friend", text: "y", replyTo: 1 },
-      { id: 4, role: "user", text: "b", status: "sent", error: null },
+      { id: 4, role: "user", text: "b" },
       { id: 5, role: "friend", text: "z", replyTo: 4 },
     ]);
     expect(turns).toEqual([

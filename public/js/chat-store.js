@@ -1,14 +1,15 @@
 // キャラクターごとの会話状態（メモリ内のみ。リロードで消える）。DOM に依存しない。
 import { LIMITS } from "./config.js";
 
+/** 判定を受け取れなかったときに返す相槌の種類と強さ */
+export const FALLBACK_TYPE = "nod_listen";
+export const FALLBACK_BAND = "弱";
+
 /**
- * @typedef {"pending" | "sent" | "failed"} SendStatus
  * @typedef {object} UserMessage
  * @property {number} id
  * @property {"user"} role
  * @property {string} text
- * @property {SendStatus} status
- * @property {string | null} error
  * @typedef {object} FriendMessage
  * @property {number} id
  * @property {"friend"} role
@@ -99,40 +100,10 @@ export function isSending(conversation) {
 export function beginSend(store, conversation, text) {
   if (isSending(conversation)) return null;
   /** @type {UserMessage} */
-  const message = { id: store.nextId(), role: "user", text, status: "pending", error: null };
+  const message = { id: store.nextId(), role: "user", text };
   conversation.messages.push(message);
   conversation.sendingId = message.id;
   return message;
-}
-
-/**
- * 送れなかった発話を再送する。最後の発話が失敗しているときだけ。
- * @param {Conversation} conversation
- * @param {number} messageId
- * @returns {UserMessage | null}
- */
-export function beginRetry(conversation, messageId) {
-  if (isSending(conversation)) return null;
-  const last = conversation.messages.at(-1);
-  if (!last || last.role !== "user" || last.id !== messageId || last.status !== "failed") return null;
-  last.status = "pending";
-  last.error = null;
-  conversation.sendingId = last.id;
-  return last;
-}
-
-/**
- * 再送できるユーザー発話か（失敗していて、その後に何も送っていない）
- * @param {Conversation} conversation
- * @param {ChatMessage} message
- */
-export function canRetry(conversation, message) {
-  return (
-    message.role === "user" &&
-    message.status === "failed" &&
-    conversation.messages.at(-1) === message &&
-    !isSending(conversation)
-  );
 }
 
 /**
@@ -184,35 +155,33 @@ export function buildRequest(conversation, message) {
 }
 
 /**
- * 送信失敗。発話は消さずに失敗表示にし、再送できるようにする。
+ * 判定を受け取れなかったときの、いちばん無難な相槌（うなずき・弱）。
+ * 読み込み済みの選択中キャラクター辞書から、できるだけ直近2回と被らない文を選ぶ。
+ * サーバー側のフォールバック（src/decide.ts の fallback と pickText）と同じ考え方。
  * @param {Conversation} conversation
- * @param {number} messageId
- * @param {string} error 利用者向けメッセージ
+ * @param {{ dictionary: Record<string, Record<string, string[]>> }} character
+ * @param {() => number} random 0以上1未満
+ * @returns {AizuchiReply | null} セルが空なら null
  */
-export function failSend(conversation, messageId, error) {
-  const message = conversation.messages.find((m) => m.id === messageId);
-  if (message && message.role === "user") {
-    message.status = "failed";
-    message.error = error;
-  }
-  conversation.typing = false;
-  if (conversation.sendingId === messageId) conversation.sendingId = null;
+export function fallbackReply(conversation, character, random) {
+  const candidates = character.dictionary[FALLBACK_TYPE]?.[FALLBACK_BAND] ?? [];
+  const avoid = conversation.recentAizuchiTexts.slice(-LIMITS.maxRecentAizuchiTexts);
+  const fresh = candidates.filter((text) => !avoid.includes(text));
+  const pool = fresh.length > 0 ? fresh : candidates;
+  const index = Math.min(Math.max(Math.floor(random() * pool.length), 0), pool.length - 1);
+  const text = pool[index];
+  if (text === undefined) return null;
+  return { messages: [text], aizuchi_type: FALLBACK_TYPE, band: FALLBACK_BAND };
 }
 
 /**
  * 応答を受け取る。種類と直近相槌を更新し、表示する文を返す。
  * 送信中の状態は相槌をすべて表示し終えてから finishSend で解除する。
  * @param {Conversation} conversation
- * @param {number} messageId
  * @param {AizuchiReply} reply
  * @returns {string[]}
  */
-export function acceptReply(conversation, messageId, reply) {
-  const message = conversation.messages.find((m) => m.id === messageId);
-  if (message && message.role === "user") {
-    message.status = "sent";
-    message.error = null;
-  }
+export function acceptReply(conversation, reply) {
   conversation.lastAizuchiType = reply.aizuchi_type;
   conversation.recentAizuchiTexts = [...conversation.recentAizuchiTexts, ...reply.messages].slice(
     -LIMITS.maxRecentAizuchiTexts,

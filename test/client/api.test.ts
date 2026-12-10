@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CLIENT_ERRORS, errorMessageFrom, parseReply, requestAizuchi } from "../../public/js/api.js";
+import { parseReply, requestAizuchi } from "../../public/js/api.js";
 import { API_PATH } from "../../public/js/config.js";
 import { jsonResponse } from "../helpers";
 
@@ -16,7 +16,7 @@ describe("requestAizuchi", () => {
   it("POST /api/aizuchi に JSON で送り、応答を返す", async () => {
     const fetch = vi.fn(async () => jsonResponse({ messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" }));
     const result = await requestAizuchi(body, { fetch });
-    expect(result).toEqual({ ok: true, value: { messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" } });
+    expect(result).toEqual({ messages: ["うん"], aizuchi_type: "nod_listen", band: "弱" });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(API_PATH);
     expect(init.method).toBe("POST");
@@ -24,50 +24,43 @@ describe("requestAizuchi", () => {
     expect(JSON.parse(String(init.body))).toEqual(body);
   });
 
-  it("エラー応答はサーバーの利用者向けメッセージを使う", async () => {
-    const fetch = async () =>
-      jsonResponse({ error: { code: "rate_limited", message: "少し時間をおいてから、もう一度送ってください。" } }, 429);
-    expect(await requestAizuchi(body, { fetch })).toEqual({
-      ok: false,
-      message: "少し時間をおいてから、もう一度送ってください。",
-      status: 429,
-    });
+  // 判定を受け取れないときは例外もエラー文言も返さず null（呼び出し側が無難な相槌にする）。
+  // どの場合も1回だけ送り、再試行しない。
+  it.each([
+    ["レート制限（429）", () => jsonResponse({ error: { code: "rate_limited", message: "少し時間をおいて" } }, 429)],
+    ["サーバーエラー（500）", () => jsonResponse({ error: { code: "internal_error", message: "問題が発生しました。" } }, 500)],
+    ["JSON でない非成功応答", () => new Response("<html>bad gateway</html>", { status: 502 })],
+    ["形の違う成功応答", () => jsonResponse({ messages: [], aizuchi_type: "nod_listen", band: "弱" })],
+    ["未知の種類の成功応答", () => jsonResponse({ messages: ["x"], aizuchi_type: "question_back", band: "弱" })],
+    ["JSON でない成功応答", () => new Response("<html>ok</html>", { status: 200 })],
+    ["通信失敗", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("%s は null", async (_, respond) => {
+    const fetch = vi.fn(async () => respond());
+    expect(await requestAizuchi(body, { fetch })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("JSON でないエラー応答は汎用メッセージ", async () => {
-    const fetch = async () => new Response("<html>bad gateway</html>", { status: 502 });
-    expect(await requestAizuchi(body, { fetch })).toEqual({ ok: false, message: CLIENT_ERRORS.generic, status: 502 });
-  });
-
-  it("通信できないとき", async () => {
-    const fetch = async () => {
-      throw new TypeError("Failed to fetch");
-    };
-    expect(await requestAizuchi(body, { fetch })).toEqual({ ok: false, message: CLIENT_ERRORS.network, status: null });
-  });
-
-  it("形の違う成功応答は受け取らない", async () => {
-    const fetch = async () => jsonResponse({ messages: [], aizuchi_type: "nod_listen", band: "弱" });
-    expect(await requestAizuchi(body, { fetch })).toMatchObject({ ok: false, message: CLIENT_ERRORS.invalid });
-  });
-
-  it("時間がかかりすぎたら中断する", async () => {
+  it("時間がかかりすぎたら中断して null", async () => {
     vi.useFakeTimers();
     try {
-      const fetch = (_url: string, init: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-        });
+      const fetch = vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          }),
+      );
       const pending = requestAizuchi(body, { fetch, timeoutMs: 1000 });
       await vi.advanceTimersByTimeAsync(1000);
-      expect(await pending).toEqual({ ok: false, message: CLIENT_ERRORS.timeout, status: null });
+      expect(await pending).toBeNull();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
   });
 });
 
-describe("parseReply / errorMessageFrom", () => {
+describe("parseReply", () => {
   it("1〜2文、既知の種類とバンドだけを受け取る", () => {
     expect(parseReply({ messages: ["a", "b"], aizuchi_type: "surprise", band: "強" })).not.toBeNull();
     expect(parseReply({ messages: ["a", "b", "c"], aizuchi_type: "surprise", band: "強" })).toBeNull();
@@ -75,10 +68,5 @@ describe("parseReply / errorMessageFrom", () => {
     expect(parseReply({ messages: ["a"], aizuchi_type: "surprise", band: "特大" })).toBeNull();
     expect(parseReply({ messages: [" "], aizuchi_type: "surprise", band: "強" })).toBeNull();
     expect(parseReply(null)).toBeNull();
-  });
-
-  it("長すぎる・形の違うエラー文言は使わない", () => {
-    expect(errorMessageFrom({ error: { message: "x".repeat(500) } })).toBe(CLIENT_ERRORS.generic);
-    expect(errorMessageFrom({ error: "oops" })).toBe(CLIENT_ERRORS.generic);
   });
 });

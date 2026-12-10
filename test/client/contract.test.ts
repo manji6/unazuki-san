@@ -8,7 +8,7 @@ import {
   beginSend,
   buildRequest,
   createChatStore,
-  failSend,
+  fallbackReply,
   finishSend,
 } from "../../public/js/chat-store.js";
 import { LIMITS as CLIENT_LIMITS } from "../../public/js/config.js";
@@ -62,12 +62,12 @@ describe("クライアント ↔ サーバー", () => {
       const conversation = store.get(characterId);
       const message = beginSend(store, conversation, text)!;
       const result = await requestAizuchi(buildRequest(conversation, message), { fetch: clientFetch });
-      if (!result.ok) throw new Error(result.message);
-      for (const reply of acceptReply(conversation, message.id, result.value)) {
+      if (!result) throw new Error("no reply");
+      for (const reply of acceptReply(conversation, result)) {
         appendFriendMessage(store, conversation, message.id, reply);
       }
       finishSend(conversation);
-      return result.value;
+      return result;
     }
 
     const a1 = await talk("alpha", "alphaに1つ目");
@@ -110,11 +110,11 @@ describe("クライアント ↔ サーバー", () => {
     const message = beginSend(store, conversation, "宝くじ当たった！")!;
     const result = await requestAizuchi(buildRequest(conversation, message), { fetch: clientFetch });
     expect(result).toMatchObject({
-      ok: true,
-      value: { messages: ["alpha:surprise:強:0", "alpha:empathize_positive:中:0"], aizuchi_type: "surprise" },
+      messages: ["alpha:surprise:強:0", "alpha:empathize_positive:中:0"],
+      aizuchi_type: "surprise",
     });
-    if (!result.ok) return;
-    for (const text of acceptReply(conversation, message.id, result.value)) {
+    if (!result) return;
+    for (const text of acceptReply(conversation, result)) {
       appendFriendMessage(store, conversation, message.id, text);
     }
     finishSend(conversation);
@@ -135,7 +135,7 @@ describe("クライアント ↔ サーバー", () => {
     const conversation = store.get("alpha");
     for (let i = 0; i < 12; i++) {
       const m = beginSend(store, conversation, `${"長".repeat(499)}${i % 10}`)!;
-      for (const text of acceptReply(conversation, m.id, {
+      for (const text of acceptReply(conversation, {
         messages: ["x".repeat(100), "y".repeat(100)],
         aizuchi_type: "surprise",
         band: "強",
@@ -146,26 +146,84 @@ describe("クライアント ↔ サーバー", () => {
     }
     const last = beginSend(store, conversation, "😀".repeat(500))!;
     const result = await requestAizuchi(buildRequest(conversation, last), { fetch: clientFetch });
-    expect(result.ok).toBe(true);
+    expect(result).not.toBeNull();
   });
+});
 
-  it("サーバーエラー時は利用者向けの文言で失敗にし、再送できる", async () => {
+describe("判定に失敗しても会話を止めない", () => {
+  /** app.js の deliver と同じ流れ: 受け取れなければ辞書から無難な相槌 */
+  async function talk(
+    store: ReturnType<typeof createChatStore>,
+    character: Awaited<ReturnType<typeof loadRegistry>>["characters"][number],
+    text: string,
+    fetch: (path: string, init: RequestInit) => Promise<Response>,
+  ) {
+    const conversation = store.get(character.id);
+    const message = beginSend(store, conversation, text)!;
+    const received = await requestAizuchi(buildRequest(conversation, message), { fetch });
+    const reply = received ?? fallbackReply(conversation, character, () => 0);
+    if (!reply) throw new Error("no reply");
+    for (const t of acceptReply(conversation, reply)) appendFriendMessage(store, conversation, message.id, t);
+    finishSend(conversation);
+    return reply;
+  }
+
+  it("Jev が失敗し続けても、サーバーが直近2回を避けた nod_listen・弱を返し、履歴が一貫する", async () => {
     const assets = assetsWith(["alpha"]);
+    const jev = mockFetch(() => new Response("upstream down test-key", { status: 500 }));
     const clientFetch = (path: string, init: RequestInit) =>
       handleRequest(new Request(`https://app.test${path}`, init), {
         assets,
         apiKey: "test-key",
-        fetch: mockFetch(() => new Response("upstream down", { status: 500 })),
+        fetch: jev,
+        random: fixedRandom(0),
+        logError: () => {},
       });
+    const { loadJson } = setup();
+    const [character] = (await loadRegistry(loadJson)).characters;
+    const store = createChatStore();
+    const texts: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const reply = await talk(store, character!, `発話${i}`, clientFetch);
+      expect(reply).toMatchObject({ aizuchi_type: "nod_listen", band: "弱" });
+      expect(reply.messages[0]).toMatch(/^alpha:nod_listen:弱:/);
+      expect(texts.slice(-2)).not.toContain(reply.messages[0]);
+      texts.push(reply.messages[0]!);
+    }
+    expect(jev.calls).toHaveLength(4);
+    // サーバーが Jev に渡した State にもフォールバックの相槌が相手のターンとして入っている
+    expect(sentState(jev, 3)).toMatchObject({
+      last_aizuchi_type: "nod_listen",
+      recent_turns: expect.arrayContaining([{ role: "friend", text: texts[2] }]),
+    });
+  });
+
+  it.each([
+    ["サーバーが 500", () => Promise.resolve(new Response("oops", { status: 500 }))],
+    ["レート制限 429", () => Promise.resolve(jsonResponse({ error: { code: "rate_limited", message: "x" } }, 429))],
+    ["不正な成功応答", () => Promise.resolve(jsonResponse({ messages: ["x"], aizuchi_type: "nope", band: "弱" }))],
+    ["通信失敗", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("%s でもクライアントが辞書から nod_listen・弱を返す", async (_, respond) => {
+    const { loadJson } = setup();
+    const [character] = (await loadRegistry(loadJson)).characters;
     const store = createChatStore();
     const conversation = store.get("alpha");
-    const message = beginSend(store, conversation, "聞いて")!;
-    const result = await requestAizuchi(buildRequest(conversation, message), { fetch: clientFetch });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.message).not.toMatch(/upstream down|test-key/);
-    failSend(conversation, message.id, result.message);
-    expect(conversation.messages).toHaveLength(1);
-    expect(message.status).toBe("failed");
+    let calls = 0;
+    const fetch = () => {
+      calls++;
+      return respond();
+    };
+    const first = await talk(store, character!, "1つ目", fetch);
+    const second = await talk(store, character!, "2つ目", fetch);
+    const third = await talk(store, character!, "3つ目", fetch);
+    expect(calls).toBe(3);
+    for (const reply of [first, second, third]) {
+      expect(reply).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:/)], aizuchi_type: "nod_listen", band: "弱" });
+    }
+    expect(second.messages[0]).not.toBe(first.messages[0]);
+    expect(third.messages[0]).not.toBe(first.messages[0]);
+    expect(third.messages[0]).not.toBe(second.messages[0]);
+    expect(conversation.lastAizuchiType).toBe("nod_listen");
+    expect(conversation.messages.map((m) => m.role)).toEqual(["user", "friend", "user", "friend", "user", "friend"]);
   });
 });
