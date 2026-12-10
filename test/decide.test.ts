@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import {
+  THRESHOLDS,
+  bandForLevel,
+  composeMessages,
+  decide,
+  followUpEmpathy,
+  intensityLevel,
+  pickText,
+} from "../src/decide";
+import { validateCharacter } from "../src/characters";
+import { parseJevAnswers, type JevAnswers } from "../src/jev";
+import { fixedRandom, jevResponseBody, makeCharacterData, type AnswerOptions } from "./helpers";
+
+function answers(options: AnswerOptions = {}): JevAnswers {
+  const parsed = parseJevAnswers(jevResponseBody(options));
+  if (!parsed.ok) throw new Error(parsed.reason);
+  return parsed.value;
+}
+
+const character = (() => {
+  const result = validateCharacter(makeCharacterData("tester"), "tester");
+  if (!result.ok) throw new Error(result.reason);
+  return result.value;
+})();
+
+describe("Score argmax と強さバンド", () => {
+  it.each([
+    [[1, 0, 0, 0, 0], 1, "弱"],
+    [[0, 1, 0, 0, 0], 2, "弱"],
+    [[0, 0, 1, 0, 0], 3, "中"],
+    [[0, 0, 0, 1, 0], 4, "強"],
+    [[0, 0, 0, 0, 1], 5, "強"],
+  ] as const)("確率 %j → 段階 %i（%s）", (probabilities, level, band) => {
+    expect(intensityLevel(probabilities)).toBe(level);
+    expect(bandForLevel(level)).toBe(band);
+  });
+
+  it("加重平均ではなく argmax を使う（実例: 2.58 でも段階4=強）", () => {
+    expect(intensityLevel([0, 0.02, 0.37, 0.61, 0])).toBe(4);
+  });
+
+  it("2位との差がわずかでも argmax を採る（中/強の境界）", () => {
+    expect(intensityLevel([0, 0, 0.5, 0.5001, 0])).toBe(4);
+    expect(intensityLevel([0, 0.5001, 0.4999, 0, 0])).toBe(2);
+  });
+
+  it("同率なら低い段階を採る", () => {
+    expect(intensityLevel([0, 0.5, 0.5, 0, 0])).toBe(2);
+    expect(intensityLevel([0, 0, 0.5, 0.5, 0])).toBe(3);
+  });
+});
+
+describe("判定ルール", () => {
+  it("is_finished < 0.5 は nod_listen・弱", () => {
+    const d = decide(answers({ choice: "surprise", isFinished: 0.49, intensityProbabilities: [0, 0, 0, 0, 1] }));
+    expect(d).toEqual({ type: "nod_listen", band: "弱", reason: "not_finished", followUp: null });
+  });
+
+  it("is_finished = 0.5 は話し終えたとみなす", () => {
+    expect(decide(answers({ choice: "closing", isFinished: 0.5 })).reason).toBe("selected");
+  });
+
+  it("confidence < 0.4 は nod_listen・弱", () => {
+    const d = decide(answers({ choice: "empathize_negative", confidence: 0.39 }));
+    expect(d).toMatchObject({ type: "nod_listen", band: "弱", reason: "low_confidence" });
+  });
+
+  it("confidence = 0.4 は低信頼とみなさない", () => {
+    expect(decide(answers({ choice: "closing", confidence: 0.4 })).type).toBe("closing");
+  });
+
+  it("is_finished の判定が confidence より先", () => {
+    expect(decide(answers({ isFinished: 0.1, confidence: 0.1 })).reason).toBe("not_finished");
+  });
+
+  it.each(["empathize_positive", "empathize_negative"] as const)(
+    "%s で needs_empathy < 0.5 かつ confidence < 0.8 なら頷きに倒す",
+    (choice) => {
+      const d = decide(answers({ choice, needsEmpathy: 0.49, confidence: 0.79 }));
+      expect(d).toMatchObject({ type: "nod_listen", band: "弱", reason: "no_empathy_needed" });
+    },
+  );
+
+  it.each(["empathize_positive", "empathize_negative"] as const)(
+    "%s で confidence >= 0.8 なら同調門番で格下げしない",
+    (choice) => {
+      const d = decide(answers({ choice, needsEmpathy: 0.1, confidence: 0.8 }));
+      expect(d).toMatchObject({ type: choice, band: "中", reason: "selected" });
+    },
+  );
+
+  it("needs_empathy = 0.5 なら同調門番を通る", () => {
+    expect(decide(answers({ choice: "empathize_positive", needsEmpathy: 0.5, confidence: 0.5 })).type).toBe(
+      "empathize_positive",
+    );
+  });
+
+  it("surprise は同調門番を素通りする", () => {
+    const d = decide(answers({ choice: "surprise", needsEmpathy: 0.0, confidence: 0.5 }));
+    expect(d).toMatchObject({ type: "surprise", band: "中", reason: "selected" });
+  });
+
+  it("closing は同調門番で潰さない", () => {
+    const d = decide(answers({ choice: "closing", needsEmpathy: 0.0, confidence: 0.5 }));
+    expect(d).toMatchObject({ type: "closing", reason: "selected" });
+  });
+
+  it("nod_listen が選ばれたときは強さもそのまま使う", () => {
+    const d = decide(answers({ choice: "nod_listen", intensityProbabilities: [0, 0, 0, 0.9, 0.1] }));
+    expect(d).toMatchObject({ type: "nod_listen", band: "強" });
+  });
+
+  it("実例（推しのライブ）は empathize_positive・強", () => {
+    const d = decide(
+      answers({
+        choice: "empathize_positive",
+        confidence: 0.52,
+        typeProbabilities: { nod_listen: 0.16, empathize_positive: 0.6, empathize_negative: 0, surprise: 0.24, closing: 0 },
+        isFinished: 0.75,
+        needsEmpathy: 0.79,
+        intensityProbabilities: [0, 0.02, 0.37, 0.61, 0],
+      }),
+    );
+    expect(d).toMatchObject({ type: "empathize_positive", band: "強", followUp: null });
+  });
+});
+
+describe("2連バブル（強×surprise）", () => {
+  const strong: [number, number, number, number, number] = [0, 0, 0, 0.2, 0.8];
+
+  it("ポジティブが高ければ 驚き→empathize_positive・中", () => {
+    const d = decide(
+      answers({ choice: "surprise", intensityProbabilities: strong, typeProbabilities: { empathize_positive: 0.3, empathize_negative: 0.05 } }),
+    );
+    expect(d).toMatchObject({ type: "surprise", band: "強", followUp: "empathize_positive" });
+  });
+
+  it("ネガティブが高ければ 驚き→empathize_negative・中", () => {
+    const d = decide(
+      answers({ choice: "surprise", intensityProbabilities: strong, typeProbabilities: { empathize_positive: 0.02, empathize_negative: 0.25 } }),
+    );
+    expect(d.followUp).toBe("empathize_negative");
+  });
+
+  it("どちらも極端に低ければ驚きの1バブルだけ", () => {
+    const d = decide(
+      answers({ choice: "surprise", intensityProbabilities: strong, typeProbabilities: { empathize_positive: 0.05, empathize_negative: 0.09 } }),
+    );
+    expect(d).toMatchObject({ type: "surprise", band: "強", followUp: null });
+  });
+
+  it("しきい値ちょうどなら共感を続ける", () => {
+    const a = answers({ typeProbabilities: { empathize_positive: THRESHOLDS.followUpEmpathy, empathize_negative: 0 } });
+    expect(followUpEmpathy(a)).toBe("empathize_positive");
+  });
+
+  it("ポジ・ネガ同率なら方向が決まらないので1バブルだけ", () => {
+    const a = answers({ typeProbabilities: { empathize_positive: 0.3, empathize_negative: 0.3 } });
+    expect(followUpEmpathy(a)).toBeNull();
+  });
+
+  it("surprise でも中なら1バブル", () => {
+    const d = decide(answers({ choice: "surprise", intensityProbabilities: [0, 0, 1, 0, 0], typeProbabilities: { empathize_positive: 0.4 } }));
+    expect(d.followUp).toBeNull();
+  });
+
+  it("強でも surprise 以外なら1バブル", () => {
+    const d = decide(answers({ choice: "empathize_positive", intensityProbabilities: strong }));
+    expect(d.followUp).toBeNull();
+  });
+
+  it("2連のときは 驚き・強 → 共感・中 の2文を返す", () => {
+    const messages = composeMessages(
+      { type: "surprise", band: "強", reason: "selected", followUp: "empathize_negative" },
+      character,
+      [],
+      fixedRandom(0),
+    );
+    expect(messages).toEqual(["tester:surprise:強:0", "tester:empathize_negative:中:0"]);
+  });
+});
+
+describe("辞書からの文選択", () => {
+  const cell = ["a", "b", "c", "d", "e", "f"];
+
+  it("直近2回の文を避ける", () => {
+    for (let i = 0; i < 20; i++) {
+      const text = pickText(cell, ["a", "b"], fixedRandom(i / 20));
+      expect(["a", "b"]).not.toContain(text);
+    }
+  });
+
+  it("乱数で候補を選ぶ（注入した乱数どおり）", () => {
+    expect(pickText(cell, ["a", "b"], fixedRandom(0))).toBe("c");
+    expect(pickText(cell, ["a", "b"], fixedRandom(0.999999))).toBe("f");
+  });
+
+  it("全候補が避ける対象なら、セル全体から選ぶ", () => {
+    expect(pickText(["a", "b"], ["a", "b"], fixedRandom(0))).toBe("a");
+  });
+
+  it("乱数が範囲外でもセルの外を指さない", () => {
+    expect(pickText(cell, [], () => 1)).toBe("f");
+    expect(pickText(cell, [], () => -0.5)).toBe("a");
+  });
+
+  it("composeMessages は直近2件だけを避け、選択中キャラクターの辞書を使う", () => {
+    const messages = composeMessages(
+      { type: "nod_listen", band: "弱", reason: "selected", followUp: null },
+      character,
+      ["tester:nod_listen:弱:0", "tester:nod_listen:弱:1"],
+      fixedRandom(0),
+    );
+    expect(messages).toEqual(["tester:nod_listen:弱:2"]);
+  });
+
+  it("2連の2文目は1文目・直近とも被らない", () => {
+    const messages = composeMessages(
+      { type: "surprise", band: "強", reason: "selected", followUp: "empathize_positive" },
+      character,
+      ["tester:empathize_positive:中:0"],
+      fixedRandom(0),
+    );
+    expect(messages).toEqual(["tester:surprise:強:0", "tester:empathize_positive:中:1"]);
+  });
+});

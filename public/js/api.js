@@ -1,0 +1,58 @@
+// /api/aizuchi の呼び出し。fetch を注入できるようにしてテスト可能にする。
+import { AIZUCHI_TYPES, API_PATH, BANDS, REQUEST_TIMEOUT_MS } from "./config.js";
+
+/**
+ * @typedef {import("./chat-store.js").AizuchiRequestBody} AizuchiRequestBody
+ * @typedef {import("./chat-store.js").AizuchiReply} AizuchiReply
+ * @typedef {(input: string, init: RequestInit) => Promise<Response>} FetchLike
+ */
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function isObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * サーバー応答の形を確かめる。
+ * @param {unknown} data
+ * @returns {AizuchiReply | null}
+ */
+export function parseReply(data) {
+  if (!isObject(data)) return null;
+  const { messages, aizuchi_type: type, band } = data;
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 2) return null;
+  if (!messages.every((m) => typeof m === "string" && m.trim().length > 0)) return null;
+  if (typeof type !== "string" || !AIZUCHI_TYPES.includes(type)) return null;
+  if (typeof band !== "string" || !BANDS.includes(band)) return null;
+  return { messages: [...messages], aizuchi_type: type, band };
+}
+
+/**
+ * 相槌を1回だけリクエストする（再試行しない）。例外は投げない。
+ * 通信失敗・タイムアウト・非成功応答・形の違う応答はすべて null を返し、
+ * 呼び出し側が無難な相槌にフォールバックする。
+ * @param {AizuchiRequestBody} body
+ * @param {{ fetch: FetchLike, timeoutMs?: number }} options
+ * @returns {Promise<AizuchiReply | null>}
+ */
+export async function requestAizuchi(body, options) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  try {
+    const response = await options.fetch(API_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
+    return parseReply(await response.json());
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

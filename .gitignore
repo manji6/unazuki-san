@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+dist/
+coverage/
+
+# secrets
+.dev.vars*
+.env*
+
+# OS / editor
+.DS_Store
+*.log

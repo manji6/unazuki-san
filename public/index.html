@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>ねぇねぇ聞いてよ！</title>
+    <meta name="description" content="話しかけると、適度な相槌だけが返ってくるチャット。" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script type="module" src="/js/app.js"></script>
+  </head>
+  <body>
+    <div class="app" id="app" data-page="chat">
+      <header class="app-header">
+        <div class="partner">
+          <img class="avatar avatar--header" id="partner-avatar" alt="" width="32" height="32" hidden />
+          <p class="partner-name" id="partner-name">読み込み中…</p>
+        </div>
+        <div class="menu">
+          <button
+            type="button"
+            class="icon-button"
+            id="menu-button"
+            aria-expanded="false"
+            aria-controls="site-menu"
+            aria-label="メニュー"
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+              <path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </button>
+          <nav class="menu-panel" id="site-menu" aria-label="メニュー" hidden>
+            <ul class="menu-list" id="menu-list"></ul>
+          </nav>
+        </div>
+      </header>
+
+      <main class="page chat-page" id="chat-page" aria-labelledby="chat-heading">
+        <h1 class="visually-hidden" id="chat-heading">チャット</h1>
+        <div class="chat-scroll" id="chat-scroll">
+          <p class="chat-intro" id="chat-intro"></p>
+          <ol class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="会話"></ol>
+          <div class="message message--friend typing" id="typing" aria-hidden="true" hidden>
+            <img class="avatar avatar--message" id="typing-avatar" alt="" width="36" height="36" />
+            <div class="message-body">
+              <p class="bubble bubble--friend bubble--typing">
+                <span class="typing-dot">･</span><span class="typing-dot">･</span><span class="typing-dot">･</span>
+                <span class="visually-hidden" id="typing-label">入力中</span>
+              </p>
+            </div>
+          </div>
+          <div class="load-error" id="load-error" role="alert" hidden>
+            <p>読み込めませんでした。通信を確認して、もう一度お試しください。</p>
+            <button type="button" class="text-button" id="reload-button">再読み込み</button>
+          </div>
+        </div>
+
+        <form class="composer" id="composer" novalidate>
+          <label class="visually-hidden" for="composer-input">メッセージ</label>
+          <div class="composer-field">
+            <textarea
+              id="composer-input"
+              class="composer-input"
+              rows="1"
+              placeholder="メッセージを入力"
+              enterkeyhint="send"
+              autocomplete="off"
+              aria-describedby="composer-counter composer-hint"
+              disabled
+            ></textarea>
+            <p class="composer-counter" id="composer-counter" aria-live="polite" hidden></p>
+            <p class="visually-hidden" id="composer-hint">Enter で送信、Shift と Enter で改行</p>
+          </div>
+          <button type="submit" class="send-button" id="send-button" disabled>送信</button>
+        </form>
+      </main>
+
+      <main class="page how-page" id="how-page" aria-labelledby="how-title" hidden></main>
+    </div>
+
+    <dialog class="switch-dialog" id="switch-dialog" aria-labelledby="switch-heading">
+      <div class="switch-header">
+        <h2 class="switch-heading" id="switch-heading">相手を変える</h2>
+        <button type="button" class="text-button" id="switch-close">閉じる</button>
+      </div>
+      <ul class="switch-list" id="switch-list"></ul>
+    </dialog>
+
+    <p class="visually-hidden" id="sr-status" role="status"></p>
+
+    <noscript><p class="noscript">このアプリを使うには JavaScript を有効にしてください。</p></noscript>
+  </body>
+</html>

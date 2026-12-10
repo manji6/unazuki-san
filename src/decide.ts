@@ -1,0 +1,113 @@
+import type { JevAnswers } from "./jev";
+import type { AizuchiType, Band, Character } from "./types";
+
+/** 判定しきい値（Jev の外で行う決定的なルール） */
+export const THRESHOLDS = {
+  /** is_finished がこれ未満なら話の途中とみなす */
+  finished: 0.5,
+  /** タイプの confidence がこれ未満なら頷きに倒す */
+  lowConfidence: 0.4,
+  /** needs_empathy がこれ未満なら同調不要とみなす */
+  needsEmpathy: 0.5,
+  /** タイプの confidence がこれ以上なら同調門番で格下げしない */
+  highConfidence: 0.8,
+  /** 2連バブルの2つ目（共感）に必要な最低確率 */
+  followUpEmpathy: 0.1,
+} as const;
+
+export type DecisionReason =
+  | "not_finished"
+  | "low_confidence"
+  | "no_empathy_needed"
+  | "selected"
+  /** Jev から判定を得られなかった（上流の失敗・タイムアウト・不正応答・設定不足） */
+  | "unavailable";
+
+export interface Decision {
+  type: AizuchiType;
+  band: Band;
+  reason: DecisionReason;
+  /** 強×surprise のときに続ける共感の種類（なければ null） */
+  followUp: "empathize_positive" | "empathize_negative" | null;
+}
+
+/**
+ * Score の確率分布の argmax（0始まり）を段階1〜5に変換する。
+ * 同率の場合は低い段階を採る（控えめな側に倒す）。
+ */
+export function intensityLevel(probabilities: readonly number[]): number {
+  let best = 0;
+  for (let i = 1; i < probabilities.length; i++) {
+    if ((probabilities[i] ?? 0) > (probabilities[best] ?? 0)) best = i;
+  }
+  return best + 1;
+}
+
+/** 段階1-2=弱 / 3=中 / 4-5=強 */
+export function bandForLevel(level: number): Band {
+  if (level <= 2) return "弱";
+  if (level === 3) return "中";
+  return "強";
+}
+
+/** いちばん無難な相槌（うなずき・弱）。迷ったときや判定できなかったときに使う。 */
+export function fallback(reason: DecisionReason): Decision {
+  return { type: "nod_listen", band: "弱", reason, followUp: null };
+}
+
+/** 強×surprise の2つ目に使う共感の種類。どちらも低すぎれば null（1バブルのみ）。 */
+export function followUpEmpathy(answers: JevAnswers): Decision["followUp"] {
+  const positive = answers.aizuchiType.probabilities.empathize_positive;
+  const negative = answers.aizuchiType.probabilities.empathize_negative;
+  if (Math.max(positive, negative) < THRESHOLDS.followUpEmpathy) return null;
+  if (positive === negative) return null;
+  return positive > negative ? "empathize_positive" : "empathize_negative";
+}
+
+/** Jev の判定値から最終的な相槌タイプと強さを決める */
+export function decide(answers: JevAnswers): Decision {
+  if (answers.isFinished < THRESHOLDS.finished) return fallback("not_finished");
+
+  const { choice, confidence } = answers.aizuchiType;
+  if (confidence < THRESHOLDS.lowConfidence) return fallback("low_confidence");
+
+  // 同調門番はタイプが弱いときの安全弁。surprise と closing は通す。
+  if (
+    (choice === "empathize_positive" || choice === "empathize_negative") &&
+    answers.needsEmpathy < THRESHOLDS.needsEmpathy &&
+    confidence < THRESHOLDS.highConfidence
+  ) {
+    return fallback("no_empathy_needed");
+  }
+
+  const band = bandForLevel(intensityLevel(answers.intensity.probabilities));
+  const followUp = choice === "surprise" && band === "強" ? followUpEmpathy(answers) : null;
+  return { type: choice, band, reason: "selected", followUp };
+}
+
+/** 0以上1未満の乱数を返す関数（テストで差し替え可能） */
+export type Random = () => number;
+
+/** 辞書セルから、避けたい文（直近2回など）と被らない文を1つ選ぶ */
+export function pickText(candidates: readonly string[], avoid: readonly string[], random: Random): string {
+  const fresh = candidates.filter((text) => !avoid.includes(text));
+  const pool = fresh.length > 0 ? fresh : candidates;
+  const index = Math.min(Math.floor(random() * pool.length), pool.length - 1);
+  const text = pool[Math.max(index, 0)];
+  if (text === undefined) throw new Error("dictionary cell is empty");
+  return text;
+}
+
+/** 判定結果と選択中キャラクターの辞書から、表示する相槌文を選ぶ */
+export function composeMessages(
+  decision: Decision,
+  character: Character,
+  recentTexts: readonly string[],
+  random: Random,
+): string[] {
+  const avoid = recentTexts.slice(-2);
+  const first = pickText(character.dictionary[decision.type][decision.band], avoid, random);
+  if (!decision.followUp) return [first];
+  const second = pickText(character.dictionary[decision.followUp]["中"], [...avoid, first], random);
+  return [first, second];
+}

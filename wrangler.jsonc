@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "unazuki-san",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // API だけ Worker を先に通し、それ以外は静的アセットをそのまま返す
+    "run_worker_first": ["/api/*"]
+  },
+  // Jev の API キーは Worker secret として登録する（値はここに書かない）
+  "secrets": {
+    "required": ["TYPESAFE_API_KEY"]
+  },
+  // 接続元 IP ごとの簡易レート制限（period は 10 または 60 秒のみ指定可能）
+  "ratelimits": [
+    {
+      "name": "AIZUCHI_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
