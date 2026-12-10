@@ -126,6 +126,81 @@ describe("判定ルール", () => {
   });
 });
 
+describe("言いかけの共感（is_finished < 0.5）", () => {
+  it.each([
+    ["でもさー、その日どうしても外せない仕事が入っちゃいそうで…", 0.94, 0.84, 0.25],
+    ["行けないかも知れない…", 0.96, 0.82, 0.46],
+  ] as const)("実例「%s」は empathize_negative・弱", (_text, confidence, needsEmpathy, isFinished) => {
+    const d = decide(answers({ choice: "empathize_negative", confidence, needsEmpathy, isFinished }));
+    expect(d).toEqual({ type: "empathize_negative", band: "弱", reason: "mid_story_empathy", followUp: null });
+  });
+
+  it.each([
+    [[0, 0, 1, 0, 0]],
+    [[0, 0, 0, 0.2, 0.8]],
+  ] as const)("ポジティブな言いかけは強さ %j でも empathize_positive・弱に抑える", (intensity) => {
+    const d = decide(
+      answers({
+        choice: "empathize_positive",
+        confidence: 0.9,
+        needsEmpathy: 0.8,
+        isFinished: 0.3,
+        intensityProbabilities: [...intensity],
+      }),
+    );
+    expect(d).toEqual({ type: "empathize_positive", band: "弱", reason: "mid_story_empathy", followUp: null });
+  });
+
+  it.each(["empathize_positive", "empathize_negative"] as const)(
+    "%s でも confidence < 0.8 なら nod_listen・弱",
+    (choice) => {
+      const d = decide(answers({ choice, confidence: 0.79, needsEmpathy: 0.9, isFinished: 0.3 }));
+      expect(d).toEqual({ type: "nod_listen", band: "弱", reason: "not_finished", followUp: null });
+    },
+  );
+
+  it.each(["empathize_positive", "empathize_negative"] as const)(
+    "%s でも needs_empathy < 0.5 なら nod_listen・弱",
+    (choice) => {
+      const d = decide(answers({ choice, confidence: 0.95, needsEmpathy: 0.49, isFinished: 0.3 }));
+      expect(d).toEqual({ type: "nod_listen", band: "弱", reason: "not_finished", followUp: null });
+    },
+  );
+
+  it.each(["surprise", "closing", "nod_listen"] as const)("%s の途中は高 confidence でも nod_listen・弱", (choice) => {
+    const d = decide(
+      answers({ choice, confidence: 0.99, needsEmpathy: 0.99, isFinished: 0.3, intensityProbabilities: [0, 0, 0, 0, 1] }),
+    );
+    expect(d).toEqual({ type: "nod_listen", band: "弱", reason: "not_finished", followUp: null });
+  });
+
+  it("confidence ちょうど 0.8・needs_empathy ちょうど 0.5 は種類を保つ", () => {
+    const d = decide(
+      answers({
+        choice: "empathize_negative",
+        confidence: THRESHOLDS.highConfidence,
+        needsEmpathy: THRESHOLDS.needsEmpathy,
+        isFinished: 0.49,
+        intensityProbabilities: [0, 0, 0, 1, 0],
+      }),
+    );
+    expect(d).toMatchObject({ type: "empathize_negative", band: "弱", reason: "mid_story_empathy" });
+  });
+
+  it("is_finished >= 0.5 では従来どおり強さをそのまま使う", () => {
+    const d = decide(
+      answers({
+        choice: "empathize_negative",
+        confidence: 0.9,
+        needsEmpathy: 0.9,
+        isFinished: 0.5,
+        intensityProbabilities: [0, 0, 0, 1, 0],
+      }),
+    );
+    expect(d).toMatchObject({ type: "empathize_negative", band: "強", reason: "selected" });
+  });
+});
+
 describe("2連バブル（強×surprise）", () => {
   const strong: [number, number, number, number, number] = [0, 0, 0, 0.2, 0.8];
 

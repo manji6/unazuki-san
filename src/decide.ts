@@ -17,6 +17,8 @@ export const THRESHOLDS = {
 
 export type DecisionReason =
   | "not_finished"
+  /** 話の途中だが、共感の気持ちがはっきりしているので種類を保って弱に抑えた */
+  | "mid_story_empathy"
   | "low_confidence"
   | "no_empathy_needed"
   | "selected"
@@ -66,9 +68,20 @@ export function followUpEmpathy(answers: JevAnswers): Decision["followUp"] {
 
 /** Jev の判定値から最終的な相槌タイプと強さを決める */
 export function decide(answers: JevAnswers): Decision {
-  if (answers.isFinished < THRESHOLDS.finished) return fallback("not_finished");
-
   const { choice, confidence } = answers.aizuchiType;
+
+  if (answers.isFinished < THRESHOLDS.finished) {
+    // 言いかけでも共感の気持ちがはっきりしていれば、種類は保って強さだけ弱に抑える。
+    if (
+      (choice === "empathize_positive" || choice === "empathize_negative") &&
+      confidence >= THRESHOLDS.highConfidence &&
+      answers.needsEmpathy >= THRESHOLDS.needsEmpathy
+    ) {
+      return { type: choice, band: "弱", reason: "mid_story_empathy", followUp: null };
+    }
+    return fallback("not_finished");
+  }
+
   if (confidence < THRESHOLDS.lowConfidence) return fallback("low_confidence");
 
   // 同調門番はタイプが弱いときの安全弁。surprise と closing は通す。

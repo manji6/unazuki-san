@@ -54,15 +54,23 @@ export function walkGates(input) {
   const steps = [];
   const fallback = () => ({ steps, type: "nod_listen", band: "弱", level: null });
 
+  const isEmpathy = input.selectedType === "empathize_positive" || input.selectedType === "empathize_negative";
+
   const finished = input.isFinished >= THRESHOLDS.finished;
   steps.push({ id: "finished", passed: finished, skipped: false });
-  if (!finished) return fallback();
+  if (!finished) {
+    // 言いかけでも共感の気持ちがはっきりしていれば、種類は保って弱に抑える。
+    const clearEmpathy =
+      isEmpathy &&
+      input.confidence >= THRESHOLDS.highConfidence &&
+      input.needsEmpathy >= THRESHOLDS.needsEmpathy;
+    return clearEmpathy ? { steps, type: input.selectedType, band: "弱", level: null } : fallback();
+  }
 
   const confident = input.confidence >= THRESHOLDS.lowConfidence;
   steps.push({ id: "confidence", passed: confident, skipped: false });
   if (!confident) return fallback();
 
-  const isEmpathy = input.selectedType === "empathize_positive" || input.selectedType === "empathize_negative";
   if (isEmpathy) {
     const passed =
       input.needsEmpathy >= THRESHOLDS.needsEmpathy || input.confidence >= THRESHOLDS.highConfidence;
