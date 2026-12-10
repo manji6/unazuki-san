@@ -1,50 +1,80 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FALLBACK_JUDGMENT, judgmentLines } from "../../public/js/judgment.js";
+import { FALLBACK_JUDGMENT, judgmentFlow } from "../../public/js/judgment.js";
 import chatViewJs from "../../public/js/chat-view.js?raw";
 
 const css = readFileSync("public/css/app.css", "utf8");
 
-describe("judgmentLines", () => {
-  it("判定ありは最終・候補・%・強さ・理由の行になる", () => {
-    const lines = judgmentLines({
-      available: true,
-      final_type: "empathize_negative",
-      final_type_label: "つらい共感",
-      final_band: "弱",
-      raw_type: "empathize_negative",
-      raw_type_label: "つらい共感",
-      top: [{ type: "empathize_negative", label: "つらい共感", percent: 97 }],
-      confidence_percent: 76,
-      is_finished_percent: 46,
-      needs_empathy_percent: 82,
-      intensity_level: 3,
-      intensity_percent: 84,
-      gated: false,
-      note: "共感がはっきりしていたので、弱めの共感にしました",
-    });
-    expect(lines[0]).toBe("最終: つらい共感・弱");
-    expect(lines.some((l) => l.includes("97%"))).toBe(true);
-    expect(lines.some((l) => l.includes("判定の確信度: 76%"))).toBe(true);
-    expect(lines.some((l) => l.includes("話し終えた 46%"))).toBe(true);
-    expect(lines.at(-1)).toContain("弱めの共感");
+const base = {
+  available: true,
+  final_type: "empathize_negative",
+  final_type_label: "つらい共感",
+  final_band: "弱",
+  raw_type: "empathize_negative",
+  raw_type_label: "つらい共感",
+  top: [
+    { type: "empathize_negative", label: "つらい共感", percent: 82 },
+    { type: "nod_listen", label: "うなずき", percent: 18 },
+  ],
+  confidence_percent: 76,
+  is_finished_percent: 48,
+  needs_empathy_percent: 72,
+  intensity_level: 2,
+  intensity_percent: 53,
+  intensity_stages: [
+    { level: 1, percent: 0 },
+    { level: 2, percent: 53 },
+    { level: 3, percent: 30 },
+    { level: 4, percent: 12 },
+    { level: 5, percent: 5 },
+  ],
+  follow_up: false,
+  steps: ["① a", "② b"],
+  gated: false,
+  note: null,
+};
+
+describe("judgmentFlow", () => {
+  it("判定ありは Choice/Noul/Noul/Score の4ブロックと門番ステップ・最終になる", () => {
+    const flow = judgmentFlow(base);
+    expect(flow.questions.map((q) => [q.tag, q.title])).toEqual([
+      ["Choice", "種類"],
+      ["Noul", "話し終えたか"],
+      ["Noul", "同調が要るか"],
+      ["Score", "強さ"],
+    ]);
+    expect(flow.questions[0]?.body).toBe("つらい共感 82% / うなずき 18%\n確信度 76%");
+    expect(flow.questions[1]?.body).toBe("48%");
+    expect(flow.questions[2]?.body).toBe("72%");
+    expect(flow.questions[3]?.body).toBe("1: 0% 2: 53% 3: 30% 4: 12% 5: 5%");
+    expect(flow.steps).toEqual(["① a", "② b"]);
+    expect(flow.final).toBe("最終: つらい共感・弱");
   });
 
-  it("判定なしはエラー扱いにせず、無難な相槌の説明になる", () => {
-    const lines = judgmentLines({ ...FALLBACK_JUDGMENT });
-    expect(lines[0]).toBe("判定は取れませんでした");
-    expect(lines[1]).toContain("無難な相槌");
+  it("2連バブルのときは最終に添える", () => {
+    expect(judgmentFlow({ ...base, follow_up: true }).final).toBe("最終: つらい共感・弱（2連バブル）");
+  });
+
+  it("判定なしは質問なし・フォールバック文1件・うなずき弱", () => {
+    const flow = judgmentFlow({ ...FALLBACK_JUDGMENT, steps: [...FALLBACK_JUDGMENT.steps], intensity_stages: [], top: [] });
+    expect(flow.questions).toEqual([]);
+    expect(flow.steps).toEqual(["判定が取れなかったので、いちばん無難な相槌を返しました"]);
+    expect(flow.final).toBe("最終: うなずき・弱");
   });
 });
 
 describe("判定アイコンの配線", () => {
-  it("chat-view にアイコンボタンとカードの開閉がある", () => {
+  it("chat-view にアイコンボタンとカードの開閉・フロー描画がある", () => {
     expect(chatViewJs).toContain("judgment-button");
     expect(chatViewJs).toContain("judgment-card");
     expect(chatViewJs).toContain("toggleJudgment");
     expect(chatViewJs).toContain("この返信の判定を見る");
+    expect(chatViewJs).toContain("judgmentFlow");
+    expect(chatViewJs).toContain("flow-arrow");
     expect(css).toContain(".judgment-card");
     expect(css).toContain(".judgment-button");
+    expect(css).toContain(".flow-question");
+    expect(css).toContain(".flow-final");
   });
 
   it("判定のないメッセージにはアイコンを出さない分岐がある", () => {

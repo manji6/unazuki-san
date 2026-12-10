@@ -79,6 +79,11 @@ function flowSection(name) {
       h("strong", {}, "Jev は文章を作りません。"),
       "判断の数値だけを返し、言葉は辞書から選ばれます。",
     ]),
+    h(
+      "p",
+      { class: "how-note" },
+      "チャットの返信の横にある情報アイコンを押すと、その返信について「質問ごとの結果 → 門番の分岐 → 最終結果」の流れが見られます。",
+    ),
   ]);
 }
 
@@ -127,12 +132,22 @@ function questionsSection() {
           ),
         ),
         h("p", { class: "question-result" }, `自信の強さ ${percent(ex.confidence)}`),
+        h(
+          "p",
+          { class: "how-note" },
+          "候補ごとの%は「その候補の支持率」です。自信の強さは「判定全体への確信の度合い」で、別の数字です。門番の一部は、この自信の強さで判定します。",
+        ),
       ]),
       h("article", { class: "question-card" }, [
         h("p", { class: "question-kind" }, "Noul・はい／いいえ"),
         h("h3", { class: "question-title" }, "話し終えた？"),
         h("ul", { class: "bars" }, [bar("はい", ex.isFinished, { highlight: true })]),
         h("p", { class: "question-result" }, ex.isFinished >= THRESHOLDS.finished ? "→ 話し終えた" : "→ まだ途中"),
+        h(
+          "p",
+          { class: "how-note" },
+          "見ているのは「話全体が終わったか」ではなく「この発話自体が意味として完結しているか」。言いさしの形でも内容が伝わりきっていれば「話し終えた」になります。ただし「まず〜、次に〜」のような列挙・手順の途中は、まだ続きがあるので「まだ途中」です。",
+        ),
       ]),
       h("article", { class: "question-card" }, [
         h("p", { class: "question-kind" }, "Noul・はい／いいえ"),
@@ -210,7 +225,7 @@ function gatesSection() {
         "話し終えた？",
         `「話し終えた」が${percent(THRESHOLDS.finished)}以上`,
         percent(EXAMPLE.isFinished),
-        "話の途中でも共感の気持ちがはっきりしていれば、弱めの共感で返す",
+        "この発話自体が意味として完結していれば「はい」。列挙や手順の途中は「いいえ」。話の途中でも共感の気持ちがはっきりしていれば、弱めの共感で返す",
       ),
       gate(
         "confidence",

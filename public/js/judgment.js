@@ -1,5 +1,7 @@
 // 判定サマリーの表示用ユーティリティ。DOM に依存しない部分だけをここに置く。
 
+const FALLBACK_NOTE = "判定が取れなかったので、いちばん無難な相槌を返しました";
+
 /** 判定が取れなかったときのサマリー（サーバー・クライアントどちらのフォールバックでも同じ文言） */
 export const FALLBACK_JUDGMENT = Object.freeze({
   available: false,
@@ -14,8 +16,11 @@ export const FALLBACK_JUDGMENT = Object.freeze({
   needs_empathy_percent: null,
   intensity_level: null,
   intensity_percent: null,
+  intensity_stages: [],
+  follow_up: false,
+  steps: [FALLBACK_NOTE],
   gated: false,
-  note: "判定が取れなかったので、いちばん無難な相槌を返しました",
+  note: FALLBACK_NOTE,
 });
 
 /**
@@ -32,32 +37,53 @@ export const FALLBACK_JUDGMENT = Object.freeze({
  * @property {number | null} needs_empathy_percent
  * @property {number | null} intensity_level
  * @property {number | null} intensity_percent
+ * @property {{ level: number, percent: number }[]} intensity_stages
+ * @property {boolean} follow_up
+ * @property {string[]} steps
  * @property {boolean} gated
  * @property {string | null} note
  */
 
 /**
- * 判定カードに表示する行を作る。
- * @param {JudgmentSummary} summary
- * @returns {string[]}
+ * @typedef {object} JudgmentFlow
+ * @property {{ tag: string, title: string, body: string }[]} questions
+ * @property {string[]} steps
+ * @property {string} final
  */
-export function judgmentLines(summary) {
+
+/** @param {unknown} value @returns {value is number} */
+const isNum = (value) => typeof value === "number";
+
+/**
+ * 判定カードに表示する流れ（質問 → 門番 → 最終）を作る。
+ * @param {JudgmentSummary} summary
+ * @returns {JudgmentFlow}
+ */
+export function judgmentFlow(summary) {
   if (!summary.available) {
-    return ["判定は取れませんでした", summary.note ?? FALLBACK_JUDGMENT.note];
+    const steps = summary.steps.length > 0 ? summary.steps : FALLBACK_JUDGMENT.steps;
+    return { questions: [], steps: [...steps], final: "最終: うなずき・弱" };
   }
-  const lines = [`最終: ${summary.final_type_label}・${summary.final_band}`];
+  const final = `最終: ${summary.final_type_label}・${summary.final_band}${summary.follow_up ? "（2連バブル）" : ""}`;
+  /** @type {JudgmentFlow["questions"]} */
+  const questions = [];
   if (summary.top.length > 0) {
-    lines.push(`Jevの候補: ${summary.top.map((t) => `${t.label} ${t.percent}%`).join(" / ")}`);
+    const candidates = summary.top.map((t) => `${t.label} ${t.percent}%`).join(" / ");
+    const confidence = isNum(summary.confidence_percent) ? `\n確信度 ${summary.confidence_percent}%` : "";
+    questions.push({ tag: "Choice", title: "種類", body: candidates + confidence });
   }
-  if (summary.confidence_percent !== null && summary.confidence_percent !== undefined) {
-    lines.push(`判定の確信度: ${summary.confidence_percent}%`);
+  if (isNum(summary.is_finished_percent)) {
+    questions.push({ tag: "Noul", title: "話し終えたか", body: `${summary.is_finished_percent}%` });
   }
-  if (summary.is_finished_percent !== null && summary.needs_empathy_percent !== null) {
-    lines.push(`話し終えた ${summary.is_finished_percent}% ・ 同調 ${summary.needs_empathy_percent}%`);
+  if (isNum(summary.needs_empathy_percent)) {
+    questions.push({ tag: "Noul", title: "同調が要るか", body: `${summary.needs_empathy_percent}%` });
   }
-  if (summary.intensity_level !== null && summary.intensity_percent !== null) {
-    lines.push(`強さ: 段階${summary.intensity_level}（${summary.intensity_percent}%）→ ${summary.final_band}`);
+  if (summary.intensity_stages.length > 0) {
+    questions.push({
+      tag: "Score",
+      title: "強さ",
+      body: summary.intensity_stages.map((s) => `${s.level}: ${s.percent}%`).join(" "),
+    });
   }
-  if (summary.note) lines.push(summary.note);
-  return lines;
+  return { questions, steps: [...summary.steps], final };
 }

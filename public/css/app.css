@@ -366,12 +366,68 @@ button {
   overflow-wrap: anywhere;
 }
 
-.judgment-line {
-  margin: 0;
+.flow,
+.flow-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.judgment-line + .judgment-line {
-  margin-top: 2px;
+.flow-question {
+  padding: 4px 8px;
+  border-left: 3px solid var(--gray-300);
+  border-radius: 0 6px 6px 0;
+  background: var(--gray-100);
+}
+
+.flow-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--gray-300);
+  color: var(--gray-700);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.flow-title {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.flow-body {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.flow-arrow {
+  color: var(--gray-500);
+  line-height: 1;
+  text-align: center;
+}
+
+.flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-step {
+  padding: 4px 8px;
+  border: 1px solid var(--gray-300);
+  border-radius: 6px;
+}
+
+.flow-final {
+  margin: 0;
+  padding: 6px 8px;
+  border: 2px solid var(--gray-700);
+  border-radius: 8px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .bubble {

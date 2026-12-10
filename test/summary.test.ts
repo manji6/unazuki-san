@@ -45,6 +45,91 @@ describe("buildJudgmentSummary", () => {
     expect(summary.note).toBe("共感がはっきりしていたので、弱めの共感にしました");
   });
 
+  const stepsFor = (options: Parameters<typeof answers>[0]) => {
+    const a = answers(options);
+    return buildJudgmentSummary(a, decide(a)).steps;
+  };
+
+  it("steps: 通常（selected）は ①②③④ を通る", () => {
+    expect(stepsFor({ choice: "empathize_positive" })).toEqual([
+      "① 話し終えた 90% ≥ 50% → 一区切りついた",
+      "② 確信度 90% ≥ 40% → 通過",
+      "③ 同調 90% ≥ 50% → 門番を通過",
+      "④ 強さは段階3（100%）が最頻 → 中",
+    ]);
+  });
+
+  it("steps: 共感系でない selected は同調門番の対象外", () => {
+    expect(stepsFor({ choice: "closing" })[2]).toBe("③ 同調門番は共感系だけが対象 → 通過");
+  });
+
+  it("steps: 同調不足でも確信度が高ければ格下げしない", () => {
+    expect(stepsFor({ choice: "empathize_negative", needsEmpathy: 0.3, confidence: 0.85 })[2]).toBe(
+      "③ 同調 30% < 50% でも確信度 85% ≥ 80% → 格下げせず通す",
+    );
+  });
+
+  it("steps: mid_story_empathy", () => {
+    expect(stepsFor({ choice: "empathize_negative", isFinished: 0.25, confidence: 0.94, needsEmpathy: 0.84 })).toEqual([
+      "① 話し終えた 25% < 50% → まだ途中扱い",
+      "①' 共感系で確信度 94% ≥ 80%、同調 84% ≥ 50% → 例外で共感を通す（強さは弱に抑える）",
+    ]);
+  });
+
+  it("steps: not_finished（確信度不足・同調不足・共感系でない）", () => {
+    expect(stepsFor({ choice: "empathize_negative", isFinished: 0.25, confidence: 0.7, needsEmpathy: 0.84 })).toEqual([
+      "① 話し終えた 25% < 50% → まだ途中扱い",
+      "①' 確信度 70% < 80% → 例外は使わず、うなずき・弱へ",
+    ]);
+    expect(stepsFor({ choice: "empathize_negative", isFinished: 0.25, confidence: 0.9, needsEmpathy: 0.3 })[1]).toBe(
+      "①' 同調 30% < 50% → 例外は使わず、うなずき・弱へ",
+    );
+    expect(stepsFor({ choice: "surprise", isFinished: 0.25, confidence: 0.94 })[1]).toBe(
+      "①' 種類が共感系ではないため例外なし → うなずき・弱へ",
+    );
+  });
+
+  it("steps: no_empathy_needed", () => {
+    expect(stepsFor({ choice: "empathize_positive", needsEmpathy: 0.3, confidence: 0.6 })).toEqual([
+      "① 話し終えた 90% ≥ 50% → 一区切りついた",
+      "② 確信度 60% ≥ 40% → 通過",
+      "③ 同調 30% < 50% かつ確信度 60% < 80% → うなずき・弱へ格下げ",
+    ]);
+  });
+
+  it("steps: low_confidence", () => {
+    expect(stepsFor({ choice: "surprise", confidence: 0.3 })).toEqual([
+      "① 話し終えた 90% ≥ 50% → 一区切りついた",
+      "② 確信度 30% < 40% → うなずき・弱へ",
+    ]);
+  });
+
+  it("intensity_stages は段階1〜5の確率、follow_up は2連バブルの有無", () => {
+    const a = answers({
+      choice: "surprise",
+      intensityProbabilities: [0, 0, 0.1, 0.2, 0.7],
+      typeProbabilities: { empathize_negative: 0.2 },
+    });
+    const summary = buildJudgmentSummary(a, decide(a));
+    expect(summary.intensity_stages).toEqual([
+      { level: 1, percent: 0 },
+      { level: 2, percent: 0 },
+      { level: 3, percent: 10 },
+      { level: 4, percent: 20 },
+      { level: 5, percent: 70 },
+    ]);
+    expect(summary.follow_up).toBe(true);
+    const plain = answers({ choice: "empathize_positive" });
+    expect(buildJudgmentSummary(plain, decide(plain)).follow_up).toBe(false);
+  });
+
+  it("判定なしの steps は1件、intensity_stages は空、follow_up は false", () => {
+    const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null });
+    expect(summary.steps).toEqual(["判定が取れなかったので、いちばん無難な相槌を返しました"]);
+    expect(summary.intensity_stages).toEqual([]);
+    expect(summary.follow_up).toBe(false);
+  });
+
   it("判定が取れなかった場合は available=false で無難な相槌の説明になる", () => {
     const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null });
     expect(summary.available).toBe(false);
