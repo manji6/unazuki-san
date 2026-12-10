@@ -1,0 +1,116 @@
+// 仕組みページの図に使う値を組み立てる（DOM に依存しない）。
+// 門番の判定はサーバーの decide() と同じ順序・しきい値で再現し、テストで一致を確認している。
+import { AIZUCHI_TYPES, BANDS, TYPE_LABELS } from "./config.js";
+import { THRESHOLDS } from "./mechanism-data.js";
+
+/**
+ * 確率を「61%」の形にする。
+ * @param {number} p
+ */
+export function percent(p) {
+  return `${Math.round(p * 100)}%`;
+}
+
+/**
+ * Score の確率分布の argmax を段階1〜5にする（同率は低い段階）。
+ * @param {readonly number[]} probabilities
+ */
+export function intensityLevel(probabilities) {
+  let best = 0;
+  for (let i = 1; i < probabilities.length; i++) {
+    if ((probabilities[i] ?? 0) > (probabilities[best] ?? 0)) best = i;
+  }
+  return best + 1;
+}
+
+/**
+ * 段階1-2=弱 / 3=中 / 4-5=強
+ * @param {number} level
+ */
+export function bandForLevel(level) {
+  if (level <= 2) return "弱";
+  if (level === 3) return "中";
+  return "強";
+}
+
+/**
+ * @typedef {object} GateInput
+ * @property {string} selectedType
+ * @property {number} confidence
+ * @property {number} isFinished
+ * @property {number} needsEmpathy
+ * @property {readonly number[]} intensityProbabilities
+ * @typedef {{ id: "finished" | "confidence" | "empathy", passed: boolean, skipped: boolean }} GateStep
+ * @typedef {{ steps: GateStep[], type: string, band: string, level: number | null }} GateWalk
+ */
+
+/**
+ * 門番を順に通したときの経路と、最終的な種類・強さ。
+ * @param {GateInput} input
+ * @returns {GateWalk}
+ */
+export function walkGates(input) {
+  /** @type {GateStep[]} */
+  const steps = [];
+  const fallback = () => ({ steps, type: "nod_listen", band: "弱", level: null });
+
+  const finished = input.isFinished >= THRESHOLDS.finished;
+  steps.push({ id: "finished", passed: finished, skipped: false });
+  if (!finished) return fallback();
+
+  const confident = input.confidence >= THRESHOLDS.lowConfidence;
+  steps.push({ id: "confidence", passed: confident, skipped: false });
+  if (!confident) return fallback();
+
+  const isEmpathy = input.selectedType === "empathize_positive" || input.selectedType === "empathize_negative";
+  if (isEmpathy) {
+    const passed =
+      input.needsEmpathy >= THRESHOLDS.needsEmpathy || input.confidence >= THRESHOLDS.highConfidence;
+    steps.push({ id: "empathy", passed, skipped: false });
+    if (!passed) return fallback();
+  } else {
+    steps.push({ id: "empathy", passed: true, skipped: true });
+  }
+
+  const level = intensityLevel(input.intensityProbabilities);
+  return { steps, type: input.selectedType, band: bandForLevel(level), level };
+}
+
+/**
+ * @typedef {{ band: string, text: string, count: number }} MatrixCell
+ * @typedef {{ type: string, label: string, cells: MatrixCell[] }} MatrixRow
+ */
+
+/**
+ * 選択中キャラクターの辞書から、5種 × 強さ3バンドの表を作る。代表文は各セルの先頭の文。
+ * @param {Record<string, Record<string, string[]>>} dictionary
+ * @returns {MatrixRow[]}
+ */
+export function buildMatrix(dictionary) {
+  return AIZUCHI_TYPES.map((type) => ({
+    type,
+    label: TYPE_LABELS[/** @type {keyof typeof TYPE_LABELS} */ (type)],
+    cells: BANDS.map((band) => {
+      const texts = dictionary[type]?.[band] ?? [];
+      return { band, text: texts[0] ?? "", count: texts.length };
+    }),
+  }));
+}
+
+/**
+ * 全セルの文の数が同じならその数、ばらばらなら null。
+ * @param {MatrixRow[]} rows
+ * @returns {number | null}
+ */
+export function uniformCellCount(rows) {
+  const counts = new Set(rows.flatMap((row) => row.cells.map((cell) => cell.count)));
+  return counts.size === 1 ? [...counts][0] ?? null : null;
+}
+
+/**
+ * 辞書の文の総数
+ * @param {MatrixRow[]} rows
+ */
+export function totalTexts(rows) {
+  return rows.reduce((sum, row) => sum + row.cells.reduce((s, cell) => s + cell.count, 0), 0);
+}

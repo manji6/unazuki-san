@@ -1,0 +1,26 @@
+{
+  "name": "unazuki-san",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "LINE風のチャットで、適度な相槌だけが返るアプリ",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "types": "wrangler types",
+    "types:check": "wrangler types --check",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dry-run": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "check": "npm run types:check && npm run typecheck && npm test",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
+  }
+}
