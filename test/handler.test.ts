@@ -76,6 +76,7 @@ describe("POST /api/aizuchi 成功", () => {
           { type: "nod_listen", label: "うなずき", percent: 10 },
           { type: "empathize_negative", label: "つらい共感", percent: 10 },
         ],
+        confidence_percent: 90,
         is_finished_percent: 90,
         needs_empathy_percent: 90,
         intensity_level: 3,
@@ -283,7 +284,7 @@ async function expectFallback(response: Response, logs: string[] = []): Promise<
   expect(response.status).toBe(200);
   const text = await response.text();
   const body = JSON.parse(text) as Record<string, unknown>;
-  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
+  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
   // 内部エラーの詳細やキーは応答にもログにも出さない。ログに発話内容を残さない。
   expect(text).not.toMatch(/error|Jev|secret/i);
   expect(text).not.toContain(API_KEY);

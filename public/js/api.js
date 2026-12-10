@@ -38,6 +38,7 @@ function parseJudgment(value) {
           .filter((t) => isObject(t) && typeof t.label === "string" && typeof t.percent === "number")
           .map((t) => ({ type: typeof t.type === "string" ? t.type : "", label: t.label, percent: t.percent }))
       : [],
+    confidence_percent: typeof value.confidence_percent === "number" ? value.confidence_percent : null,
     is_finished_percent: typeof value.is_finished_percent === "number" ? value.is_finished_percent : null,
     needs_empathy_percent: typeof value.needs_empathy_percent === "number" ? value.needs_empathy_percent : null,
     intensity_level: typeof value.intensity_level === "number" ? value.intensity_level : null,
