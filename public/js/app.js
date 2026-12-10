@@ -36,6 +36,8 @@ import { pickTypingDelay, remainingDelay, wait } from "./timing.js";
  */
 
 const APP_NAME = "ねぇねぇ聞いてよ！";
+/** ブラウザタブに表示するページタイトル（チャット／仕組みで共通） */
+const PAGE_TITLE = "ねぇねぇ聞いてよ宇奈月さん！";
 /** 文字数カウンターを出し始める文字数 */
 const COUNTER_FROM = LIMITS.maxMessageChars - 100;
 
@@ -258,7 +260,7 @@ function showRoute(options = {}) {
   el.app.dataset.page = route;
   el.chatPage.hidden = route !== "chat";
   el.howPage.hidden = route !== "how";
-  document.title = route === "how" ? `仕組み - ${APP_NAME}` : APP_NAME;
+  document.title = PAGE_TITLE;
   if (route === "how" && registry && character) {
     renderHowPage(el.howPage, registry, character);
     el.howPage.scrollTop = 0;
