@@ -1,7 +1,7 @@
 // 会話の表示。追加分だけを差分で描画し、読み上げ（role="log"）が重複しないようにする。
 import { avatarUrl } from "./characters.js";
 import { h } from "./dom.js";
-import { judgmentLines } from "./judgment.js";
+import { judgmentFlow } from "./judgment.js";
 
 /**
  * @typedef {import("./chat-store.js").Conversation} Conversation
@@ -83,6 +83,41 @@ export function createChatView(elements) {
   }
 
   /**
+   * 質問ブロック群 → 矢印 → 門番ステップ列 → 矢印 → 最終ブロック
+   * @param {import("./judgment.js").JudgmentFlow} flow
+   */
+  function renderJudgmentFlow(flow) {
+    /** @type {Child[]} */
+    const children = [];
+    if (flow.questions.length > 0) {
+      children.push(
+        h(
+          "div",
+          { class: "flow-group" },
+          flow.questions.map((q) =>
+            h("div", { class: "flow-question" }, [
+              h("span", { class: "flow-tag" }, q.tag),
+              h("p", { class: "flow-title" }, q.title),
+              h("p", { class: "flow-body" }, q.body),
+            ]),
+          ),
+        ),
+        h("div", { class: "flow-arrow", "aria-hidden": "true" }, "↓"),
+      );
+    }
+    children.push(
+      h(
+        "ol",
+        { class: "flow-steps" },
+        flow.steps.map((step) => h("li", { class: "flow-step" }, step)),
+      ),
+      h("div", { class: "flow-arrow", "aria-hidden": "true" }, "↓"),
+      h("p", { class: "flow-final" }, flow.final),
+    );
+    return h("div", { class: "flow" }, children);
+  }
+
+  /**
    * @param {ChatMessage} message
    * @param {ChatMessage | undefined} previous
    * @param {Character} character
@@ -97,7 +132,7 @@ export function createChatView(elements) {
           const card = h(
             "div",
             { class: "judgment-card", hidden: true },
-            judgmentLines(message.judgment).map((line) => h("p", { class: "judgment-line" }, line)),
+            renderJudgmentFlow(judgmentFlow(message.judgment)),
           );
           const button = h(
             "button",

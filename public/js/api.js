@@ -43,6 +43,13 @@ function parseJudgment(value) {
     needs_empathy_percent: typeof value.needs_empathy_percent === "number" ? value.needs_empathy_percent : null,
     intensity_level: typeof value.intensity_level === "number" ? value.intensity_level : null,
     intensity_percent: typeof value.intensity_percent === "number" ? value.intensity_percent : null,
+    intensity_stages: Array.isArray(value.intensity_stages)
+      ? value.intensity_stages
+          .filter((s) => isObject(s) && typeof s.level === "number" && typeof s.percent === "number")
+          .map((s) => ({ level: s.level, percent: s.percent }))
+      : [],
+    follow_up: value.follow_up === true,
+    steps: Array.isArray(value.steps) ? value.steps.filter((s) => typeof s === "string") : [],
     gated: value.gated === true,
     note: typeof value.note === "string" ? value.note : null,
   };

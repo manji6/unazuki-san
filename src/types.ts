@@ -73,6 +73,12 @@ export interface JudgmentSummary {
   /** 強さの段階（Score argmax、1〜5）とその確率 */
   intensity_level: number | null;
   intensity_percent: number | null;
+  /** Score の段階1〜5すべての確率（percent は整数。判定なしは空配列） */
+  intensity_stages: { level: number; percent: number }[];
+  /** 2連バブル（共感の追い打ち）があるか */
+  follow_up: boolean;
+  /** 門番の分岐トレース（実際に通った分岐だけ、実値入りの文） */
+  steps: string[];
   /** 門番で最終タイプをうなずきに倒したか */
   gated: boolean;
   /** 門番の理由やフォールバックの説明（なければ null） */
