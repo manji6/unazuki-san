@@ -120,7 +120,7 @@ function questionsSection() {
     h(
       "p",
       { class: "how-text" },
-      "Jev には9つの質問を1回で聞きます。まず、はじめからある4つの質問を、サンプルの発話1件に当てた実際の結果です。",
+      "Jev には9つの質問を1回で聞きます。まず、種類と強さを決める4つの質問について、サンプルの発話1件に当てた実際の結果です。",
     ),
     h("div", { class: "example-utterance" }, [
       h("span", { class: "example-label" }, "発話"),
@@ -180,11 +180,11 @@ function questionsSection() {
         h("p", { class: "question-result" }, `→ 段階${level}＝強さ「${walk.band}」`),
       ]),
     ]),
-    h("h3", { class: "how-subheading" }, "あとから足した質問"),
+    h("h3", { class: "how-subheading" }, "そのほかの質問"),
     h(
       "p",
       { class: "how-text" },
-      "判定の精度を上げるために、あとから質問を足しました。こちらは実測の数値例を載せず、何を聞くかと使い道だけを説明します。",
+      "そのほかの質問は、強さを抑えるガードや話題の区切りなど、細部の判断に使います。こちらは実測の数値例を載せず、何を聞くかと使い道だけを説明します。",
     ),
     h("div", { class: "question-grid" }, [
       h("article", { class: "question-card" }, [
@@ -315,6 +315,11 @@ function gatesSection() {
         ]),
       ]),
     ]),
+    h(
+      "p",
+      { class: "how-text" },
+      "強さの調整は、会話の流れにも合わせます。共感の相槌への反応が薄かったり、流されたりしたときは、次の共感を1段弱めます。続くようなら、共感を1回休んで軽いうなずきに退きます。話題が変わったら調整は持ち越さず、「ありがとう、すっきりした」のような締めの言葉は、共感が受け止められたものとして扱います。",
+    ),
     h(
       "p",
       { class: "how-note" },
