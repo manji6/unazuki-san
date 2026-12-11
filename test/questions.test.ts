@@ -10,7 +10,7 @@ describe("固定 Questions", () => {
     expect(JSON.stringify(QUESTIONS)).toBe(JSON.stringify(expected));
   });
 
-  it("7問で、相槌は question_back を含まない5種", () => {
+  it("8問で、相槌は question_back を含まない5種", () => {
     expect(Object.keys(QUESTIONS)).toEqual([
       "aizuchi_type",
       "is_finished",
@@ -19,6 +19,7 @@ describe("固定 Questions", () => {
       "stance_shown",
       "expressed_intensity",
       "self_deprecation",
+      "hostility_to_partner",
     ]);
     expect(Object.keys(QUESTIONS.aizuchi_type.criteria)).toEqual([
       "nod_listen",
@@ -34,6 +35,21 @@ describe("固定 Questions", () => {
     expect(QUESTIONS.intensity.criteria).toHaveLength(5);
     expect(Array.isArray(QUESTIONS.expressed_intensity.criteria)).toBe(true);
     expect(QUESTIONS.expressed_intensity.criteria).toHaveLength(5);
+  });
+});
+
+describe("parseJevAnswers（hostility_to_partner）", () => {
+  it("hostility_to_partner を取り出す", () => {
+    const parsed = parseJevAnswers(jevResponseBody({ hostilityToPartner: 0.83 }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.hostilityToPartner).toBe(0.83);
+  });
+
+  it("hostility_to_partner が欠けたら fail", () => {
+    const body = jevResponseBody() as { answers: Record<string, unknown> };
+    delete body.answers.hostility_to_partner;
+    expect(parseJevAnswers(body).ok).toBe(false);
   });
 });
 

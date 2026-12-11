@@ -30,6 +30,8 @@ const base = {
   ],
   stance_shown_percent: 12,
   self_deprecation_percent: 7,
+  hostility_percent: 5,
+  anger: false,
   expressed_intensity_level: 2,
   expressed_intensity_percent: 60,
   expressed_intensity_stages: [
@@ -46,7 +48,7 @@ const base = {
 };
 
 describe("judgmentFlow", () => {
-  it("判定ありは質問順の7ブロックと門番ステップ・最終になる", () => {
+  it("判定ありは質問順の8ブロックと門番ステップ・最終になる", () => {
     const flow = judgmentFlow(base);
     expect(flow.questions.map((q) => [q.tag, q.title])).toEqual([
       ["Choice", "種類"],
@@ -56,10 +58,12 @@ describe("judgmentFlow", () => {
       ["Noul", "立場・感情の表明"],
       ["Score", "表明の強さ"],
       ["Noul", "自己卑下"],
+      ["Noul", "当たり口調"],
     ]);
     expect(flow.questions[4]?.body).toBe("12%");
     expect(flow.questions[5]?.body).toBe("1: 10% 2: 60% 3: 20% 4: 8% 5: 2%");
     expect(flow.questions[6]?.body).toBe("7%");
+    expect(flow.questions[7]?.body).toBe("5%");
     expect(flow.questions[0]?.body).toBe("つらい共感 82% / うなずき 18%\n確信度 76%");
     expect(flow.questions[1]?.body).toBe("48%");
     expect(flow.questions[2]?.body).toBe("72%");
@@ -72,14 +76,22 @@ describe("judgmentFlow", () => {
     expect(judgmentFlow({ ...base, follow_up: true }).final).toBe("最終: つらい共感・弱（2連バブル）");
   });
 
-  it("新フィールドが欠けた判定では新3ブロックだけ出さない", () => {
+  it("新フィールドが欠けた判定では新ブロックだけ出さない", () => {
     const flow = judgmentFlow({
       ...base,
       stance_shown_percent: null,
       self_deprecation_percent: null,
       expressed_intensity_stages: [],
+      hostility_percent: null,
     });
     expect(flow.questions.map((q) => q.title)).toEqual(["種類", "話し終えたか", "同調が要るか", "強さ"]);
+  });
+
+  it("怒り応答のときは最終が「怒り応答（警告）」になる", () => {
+    const flow = judgmentFlow({ ...base, anger: true, hostility_percent: 83, steps: ["当たり口調を検知（83%）→ 怒り応答"] });
+    expect(flow.final).toBe("最終: 怒り応答（警告）");
+    expect(flow.steps).toEqual(["当たり口調を検知（83%）→ 怒り応答"]);
+    expect(flow.questions.at(-1)).toEqual({ tag: "Noul", title: "当たり口調", body: "83%" });
   });
 
   it("判定なしは質問なし・フォールバック文1件・うなずき弱", () => {

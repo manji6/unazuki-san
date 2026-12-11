@@ -50,6 +50,8 @@ function parseJudgment(value) {
       : [],
     stance_shown_percent: typeof value.stance_shown_percent === "number" ? value.stance_shown_percent : null,
     self_deprecation_percent: typeof value.self_deprecation_percent === "number" ? value.self_deprecation_percent : null,
+    hostility_percent: typeof value.hostility_percent === "number" ? value.hostility_percent : null,
+    anger: value.anger === true,
     expressed_intensity_level:
       typeof value.expressed_intensity_level === "number" ? value.expressed_intensity_level : null,
     expressed_intensity_percent:
@@ -74,7 +76,7 @@ export function parseReply(data) {
   if (!messages.every((m) => typeof m === "string" && m.trim().length > 0)) return null;
   if (typeof type !== "string" || !AIZUCHI_TYPES.includes(type)) return null;
   if (typeof band !== "string" || !BANDS.includes(band)) return null;
-  return { messages: [...messages], aizuchi_type: type, band, judgment: parseJudgment(data.judgment) };
+  return { messages: [...messages], aizuchi_type: type, band, anger: data.anger === true, judgment: parseJudgment(data.judgment) };
 }
 
 /**

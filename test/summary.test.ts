@@ -104,6 +104,24 @@ describe("buildJudgmentSummary", () => {
     ]);
   });
 
+  it("当たり口調: hostility_percent と anger、ステップは検知の1件だけ", () => {
+    const a = answers({ hostilityToPartner: 0.83 });
+    const summary = buildJudgmentSummary(a, decide(a));
+    expect(summary.hostility_percent).toBe(83);
+    expect(summary.anger).toBe(true);
+    expect(summary.steps).toEqual(["当たり口調を検知（83%）→ 怒り応答"]);
+    expect(summary.note).toBe("当たり口調を検知したので、怒り応答を返しました");
+    expect(summary.gated).toBe(false);
+    expect(summary.follow_up).toBe(false);
+  });
+
+  it("通常ケースでは hostility_percent は入るが anger は false", () => {
+    const a = answers({});
+    const summary = buildJudgmentSummary(a, decide(a));
+    expect(summary.hostility_percent).toBe(5);
+    expect(summary.anger).toBe(false);
+  });
+
   it("新フィールド: stance・自己卑下・表明の強さが詰まる", () => {
     const a = answers({
       choice: "empathize_positive",

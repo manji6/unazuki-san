@@ -344,6 +344,36 @@ describe("ガード（selected 経路の後段）", () => {
   });
 });
 
+describe("当たり口調ゲートキーパー", () => {
+  it("hostility_to_partner >= 0.6 で怒り応答になる（0.6 ちょうどで発動）", () => {
+    const d = decide(answers({ hostilityToPartner: 0.6 }));
+    expect(d).toEqual({ type: "nod_listen", band: "弱", reason: "hostility", followUp: null, guards: [], anger: true });
+  });
+
+  it("0.6 未満では発動しない", () => {
+    const d = decide(answers({ hostilityToPartner: 0.59 }));
+    expect(d.reason).toBe("selected");
+    expect(d.anger).toBeUndefined();
+  });
+
+  it("門番より優先する（話の途中でも、ガード条件が揃っていても怒り応答）", () => {
+    const d = decide(
+      answers({ choice: "empathize_negative", isFinished: 0.1, hostilityToPartner: 0.9, selfDeprecation: 0.9 }),
+    );
+    expect(d).toMatchObject({ reason: "hostility", anger: true, guards: [] });
+  });
+
+  it("composeMessages は anger_responses から1文だけ返し、直近2回を避ける", () => {
+    const d = decide(answers({ hostilityToPartner: 0.9 }));
+    expect(composeMessages(d, character, [], fixedRandom(0))).toEqual(["tester:anger:0"]);
+    expect(composeMessages(d, character, ["tester:anger:0"], fixedRandom(0))).toEqual(["tester:anger:1"]);
+    // 避ける対象が直近2件を超えていても、末尾2件だけが回避対象
+    expect(composeMessages(d, character, ["tester:anger:0", "tester:anger:1", "tester:anger:2"], fixedRandom(0))).toEqual([
+      "tester:anger:0",
+    ]);
+  });
+});
+
 describe("辞書からの文選択", () => {
   const cell = ["a", "b", "c", "d", "e", "f"];
 

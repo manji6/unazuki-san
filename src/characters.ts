@@ -37,6 +37,7 @@ const CHARACTER_KEYS = [
   "partner_description",
   "tone",
   "dictionary",
+  "anger_responses",
 ] as const;
 
 /** キャラクターデータの不備（設定ミス）。利用者には内部エラーとして扱う。 */
@@ -75,7 +76,7 @@ export function validateCharacterIndex(data: unknown): ValidationResult<Characte
   return { ok: true, value: { default_character_id: defaultId, characters: [...ids] as string[] } };
 }
 
-function validateDictionary(data: unknown): ValidationResult<Dictionary> {
+function validateDictionary(data: unknown, seenOut?: Set<string>): ValidationResult<Dictionary> {
   if (!isPlainObject(data)) return fail("dictionary must be an object");
   for (const key of Object.keys(data)) {
     if (!(AIZUCHI_TYPES as readonly string[]).includes(key)) return fail(`unknown aizuchi type: ${key}`);
@@ -103,7 +104,22 @@ function validateDictionary(data: unknown): ValidationResult<Dictionary> {
       result[type][band] = [...texts] as string[];
     }
   }
+  if (seenOut) for (const text of seen) seenOut.add(text);
   return { ok: true, value: result as unknown as Dictionary };
+}
+
+function validateAngerResponses(data: unknown, seen: ReadonlySet<string>): ValidationResult<string[]> {
+  if (!Array.isArray(data)) return fail("anger_responses must be an array");
+  if (data.length < DICTIONARY_CELL_MIN || data.length > DICTIONARY_CELL_MAX) {
+    return fail(`anger_responses must have ${DICTIONARY_CELL_MIN}-${DICTIONARY_CELL_MAX} texts`);
+  }
+  const local = new Set<string>();
+  for (const text of data) {
+    if (!isNonEmptyString(text, MAX_TEXT_CHARS)) return fail("anger_responses has an invalid text");
+    if (local.has(text) || seen.has(text)) return fail(`anger_responses has a duplicate text: ${text}`);
+    local.add(text);
+  }
+  return { ok: true, value: [...data] as string[] };
 }
 
 export function validateCharacter(data: unknown, expectedId: string): ValidationResult<Character> {
@@ -119,8 +135,11 @@ export function validateCharacter(data: unknown, expectedId: string): Validation
     return fail("partner_description is invalid");
   }
   if (!isNonEmptyString(data.tone, MAX_DESCRIPTION_CHARS)) return fail("tone is invalid");
-  const dictionary = validateDictionary(data.dictionary);
+  const seen = new Set<string>();
+  const dictionary = validateDictionary(data.dictionary, seen);
   if (!dictionary.ok) return dictionary;
+  const anger = validateAngerResponses(data.anger_responses, seen);
+  if (!anger.ok) return anger;
   return {
     ok: true,
     value: {
@@ -131,6 +150,7 @@ export function validateCharacter(data: unknown, expectedId: string): Validation
       partner_description: data.partner_description,
       tone: data.tone,
       dictionary: dictionary.value,
+      anger_responses: anger.value,
     },
   };
 }

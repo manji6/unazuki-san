@@ -6,6 +6,7 @@ const percent = (value: number): number => Math.round(value * 100);
 
 /** 門番の理由を利用者向けの短い文にする */
 const GATE_NOTES: Record<Decision["reason"], string | null> = {
+  hostility: "当たり口調を検知したので、怒り応答を返しました",
   selected: null,
   not_finished: "話の途中なので、軽いうなずきにしました",
   mid_story_empathy: "共感がはっきりしていたので、弱めの共感にしました",
@@ -18,6 +19,9 @@ const UNAVAILABLE_STEP = "判定が取れなかったので、いちばん無難
 
 /** 門番の分岐トレースを decide.ts の判定順序どおりに作る（answers は非 null） */
 function buildSteps(answers: JevAnswers, decision: Decision): string[] {
+  if (decision.anger) {
+    return [`当たり口調を検知（${percent(answers.hostilityToPartner)}%）→ 怒り応答`];
+  }
   const { choice, confidence } = answers.aizuchiType;
   const f = percent(answers.isFinished);
   const c = percent(confidence);
@@ -96,6 +100,8 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     intensity_stages: [],
     stance_shown_percent: null,
     self_deprecation_percent: null,
+    hostility_percent: null,
+    anger: decision.anger ?? false,
     expressed_intensity_level: null,
     expressed_intensity_percent: null,
     expressed_intensity_stages: [],
@@ -129,6 +135,7 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     intensity_stages: answers.intensity.probabilities.map((p, i) => ({ level: i + 1, percent: percent(p) })),
     stance_shown_percent: percent(answers.stanceShown),
     self_deprecation_percent: percent(answers.selfDeprecation),
+    hostility_percent: percent(answers.hostilityToPartner),
     expressed_intensity_level: expressedLevel,
     expressed_intensity_percent: percent(answers.expressedIntensity.probabilities[expressedLevel - 1] ?? 0),
     expressed_intensity_stages: answers.expressedIntensity.probabilities.map((p, i) => ({ level: i + 1, percent: percent(p) })),
