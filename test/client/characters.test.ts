@@ -100,6 +100,22 @@ describe("parseCharacter", () => {
     expect(parseCharacter(makeCharacterData("alpha", { avatar: "../x.webp" }), "alpha")).toBeNull();
   });
 
+  it("topic_wrap は正しければ取り込み、不正ならキャラクターは残して無かった扱いにする", () => {
+    expect(parseCharacter(unazuki, "unazuki")!.dictionary.topic_wrap).toEqual(unazuki.dictionary.topic_wrap);
+    const withWrap = (wrap: unknown) => {
+      const data = makeCharacterData("alpha") as { dictionary: Record<string, unknown> };
+      data.dictionary.topic_wrap = wrap;
+      return parseCharacter(data, "alpha");
+    };
+    const ok = { 弱: ["a"], 中: ["b"], 強: ["c"] };
+    expect(withWrap(ok)?.dictionary.topic_wrap).toEqual(ok);
+    for (const bad of [{ ...ok, 強: [] }, { ...ok, 中: [" "] }, { 弱: ["a"], 中: ["b"] }, "x", null]) {
+      const character = withWrap(bad);
+      expect(character).not.toBeNull();
+      expect(character?.dictionary.topic_wrap).toBeUndefined();
+    }
+  });
+
   it("アバターURLは characters 配下", () => {
     const character = parseCharacter(unazuki, "unazuki")!;
     expect(avatarUrl(character)).toBe("/characters/unazuki-avatar.webp");

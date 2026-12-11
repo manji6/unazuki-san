@@ -26,7 +26,7 @@ function answers(
   isFinished: number,
   needsEmpathy: number,
   intensity: Levels,
-  extra: { stance?: number; expressed?: Levels; selfDeprecation?: number } = {},
+  extra: { stance?: number; expressed?: Levels; selfDeprecation?: number; topicWrap?: number } = {},
 ): JevAnswers {
   const probabilities = Object.fromEntries(AIZUCHI_TYPES.map((t) => [t, t === choice ? confidence : 0])) as Record<
     AizuchiType,
@@ -40,6 +40,7 @@ function answers(
     stanceShown: extra.stance ?? 0.9,
     selfDeprecation: extra.selfDeprecation ?? 0.1,
     hostilityToPartner: 0.05,
+    topicWrap: extra.topicWrap ?? 0.1,
     expressedIntensity: { score: 0, confidence: 0.5, probabilities: extra.expressed ?? [0, 0, 1, 0, 0] },
   };
 }
@@ -56,6 +57,7 @@ describe("サーバーとの一致", () => {
       highConfidence: THRESHOLDS.highConfidence,
       flatStance: THRESHOLDS.flatStance,
       selfDeprecation: THRESHOLDS.selfDeprecation,
+      topicWrap: THRESHOLDS.topicWrap,
     });
   });
 
@@ -91,6 +93,29 @@ describe("サーバーとの一致", () => {
       }
     }
     expect(cases).toBeGreaterThan(900);
+  });
+
+  it("話題の区切り（topicWrap）は nod_listen のときだけ発動し、walkGates が decide() と一致する", () => {
+    const mid: Levels = [0, 0, 1, 0, 0];
+    for (const type of AIZUCHI_TYPES) {
+      for (const topicWrap of [0.49, 0.5, 0.9]) {
+        const server = decide(answers(type, 0.9, 0.9, 0.9, mid, { topicWrap }));
+        const client = walkGates({
+          selectedType: type,
+          confidence: 0.9,
+          isFinished: 0.9,
+          needsEmpathy: 0.9,
+          intensityProbabilities: mid,
+          topicWrap,
+        });
+        const expected = type === "nod_listen" && topicWrap >= THRESHOLDS.topicWrap;
+        expect(server.topicWrap === true, `${type}/${topicWrap}`).toBe(expected);
+        expect(client.topicWrap === true, `${type}/${topicWrap}`).toBe(expected);
+        // true のときだけキーが付く（type/band は変えない）
+        expect("topicWrap" in client, `${type}/${topicWrap}`).toBe(expected);
+        expect({ type: client.type, band: client.band }).toEqual({ type: server.type, band: server.band });
+      }
+    }
   });
 
   it("ガードが発動する入力でも walkGates が decide() と一致する", () => {
@@ -201,15 +226,20 @@ describe("実例（最終5種版の実測値）", () => {
   });
 });
 
-describe("仕組みページの文言（7つの質問・後段ガード）", () => {
+describe("仕組みページの文言（9つの質問・後段ガード）", () => {
   const source = readFileSync("public/js/how-view.js", "utf8");
 
-  it("質問数が7つで、追加3問は数値例なしの別セクションにある", () => {
-    expect(source).toContain("Jev に7つの質問を1回で聞く");
-    expect(source).toContain("7つの質問（実例）");
+  it("質問数が9つで、追加の質問は数値例なしの別セクションにある", () => {
+    expect(source).toContain("Jev に9つの質問を1回で聞く");
+    expect(source).toContain("9つの質問（実例）");
+    expect(source).not.toContain("7つの質問");
     expect(source).not.toContain("4つの質問（実例）");
     expect(source).not.toContain("Jev に4つの質問");
-    expect(source).toContain("あとから足した3つの質問");
+    expect(source).not.toContain("あとから足した3つの質問");
+    expect(source).toContain("あとから足した質問");
+    expect(source).toContain("話題の区切りとして『なるほど』が合う？");
+    expect(source).toContain('"topic_wrap": { "type": "noul"');
+    expect(source).toContain('"hostility_to_partner": { "type": "noul"');
   });
 
   it("後段のガード2つと is_finished の物差しが説明されている", () => {
@@ -221,16 +251,22 @@ describe("仕組みページの文言（7つの質問・後段ガード）", () 
 });
 
 describe("辞書マトリクス", () => {
-  it("宇奈月さんの辞書から 5種 × 3バンド = 15セル、各セル先頭の文", () => {
+  it("宇奈月さんの辞書から 6行（5種＋なるほど）× 3バンド = 18セル、各セル先頭の文", () => {
     const character = parseCharacter(unazuki, "unazuki")!;
     const rows = buildMatrix(character.dictionary);
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
+    const wrap = rows[5]!;
+    expect(wrap.type).toBe("topic_wrap");
+    expect(wrap.label).toBe("なるほど");
+    expect(wrap.cells.map((c) => c.text)).toEqual(
+      ["弱", "中", "強"].map((band) => unazuki.dictionary.topic_wrap[band as "弱"][0]),
+    );
     expect(rows.every((r) => r.cells.length === 3)).toBe(true);
     expect(rows[0]?.cells.map((c) => c.text)).toEqual(
       ["弱", "中", "強"].map((band) => unazuki.dictionary.nod_listen[band as "弱"][0]),
     );
     expect(uniformCellCount(rows)).toBe(6);
-    expect(totalTexts(rows)).toBe(90);
+    expect(totalTexts(rows)).toBe(108);
   });
 
   it("キャラクターを切り替えると代表文も追随する", () => {

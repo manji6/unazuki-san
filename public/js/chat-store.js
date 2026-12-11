@@ -26,6 +26,8 @@ export const FALLBACK_BAND = "弱";
  * @property {number | null} sendingId 送信中のユーザー発話ID
  * @property {boolean} typing
  * @property {string} draft 入力途中の文（相手を切り替えても残す）
+ * @property {{ streak: number, pending: number }} empathyChain 共感の連鎖の状態（サーバーが返した値をそのまま持ち回す）
+ * @property {boolean} lastReplyWasEmpathy 直前の応答が共感系の相槌だったか
  * @typedef {object} AizuchiRequestBody
  * @property {string} character_id
  * @property {string} latest_user_message
@@ -33,7 +35,8 @@ export const FALLBACK_BAND = "弱";
  * @property {number} consecutive_user_messages
  * @property {string | null} last_aizuchi_type
  * @property {string[]} recent_aizuchi_texts
- * @typedef {{ messages: string[], aizuchi_type: string, band: string, anger?: boolean, judgment?: import("./judgment.js").JudgmentSummary }} AizuchiReply
+ * @property {{ prev_reply_empathy: boolean, streak: number, pending: number }} empathy_chain
+ * @typedef {{ messages: string[], aizuchi_type: string, band: string, anger?: boolean, topic_wrap?: boolean, empathy_chain?: { streak: number, pending: number }, judgment?: import("./judgment.js").JudgmentSummary }} AizuchiReply
  */
 
 /** 文字数（サロゲートペアを1文字として数える。サーバーと同じ数え方） */
@@ -73,6 +76,8 @@ export function createChatStore() {
           sendingId: null,
           typing: false,
           draft: "",
+          empathyChain: { streak: 0, pending: 0 },
+          lastReplyWasEmpathy: false,
         };
         conversations.set(characterId, conversation);
       }
@@ -153,6 +158,11 @@ export function buildRequest(conversation, message) {
     consecutive_user_messages: Math.min(consecutive, LIMITS.maxConsecutiveUserMessages),
     last_aizuchi_type: conversation.lastAizuchiType,
     recent_aizuchi_texts: conversation.recentAizuchiTexts.slice(-LIMITS.maxRecentAizuchiTexts),
+    empathy_chain: {
+      prev_reply_empathy: conversation.lastReplyWasEmpathy,
+      streak: conversation.empathyChain.streak,
+      pending: conversation.empathyChain.pending,
+    },
   };
 }
 
@@ -186,6 +196,11 @@ export function fallbackReply(conversation, character, random) {
 export function acceptReply(conversation, reply) {
   // 怒り応答は相槌ではないので、種類の履歴（last_aizuchi_type）は更新しない
   if (!reply.anger) conversation.lastAizuchiType = reply.aizuchi_type;
+  // 共感の連鎖: サーバーが返した状態で置き換える
+  if (reply.empathy_chain) conversation.empathyChain = { ...reply.empathy_chain };
+  // 直前の応答が共感系か（怒り応答・フォールバックは false）
+  conversation.lastReplyWasEmpathy =
+    !reply.anger && (reply.aizuchi_type === "empathize_positive" || reply.aizuchi_type === "empathize_negative");
   conversation.recentAizuchiTexts = [...conversation.recentAizuchiTexts, ...reply.messages].slice(
     -LIMITS.maxRecentAizuchiTexts,
   );

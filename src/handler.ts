@@ -155,7 +155,12 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
         fetch: deps.fetch,
         ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
       });
-      decision = decide(answers);
+      const chain = input.empathy_chain ?? { prev_reply_empathy: false, streak: 0, pending: 0 };
+      decision = decide(answers, {
+        state: { streak: chain.streak, pending: chain.pending },
+        prevReplyEmpathy: chain.prev_reply_empathy,
+        userText: input.latest_user_message,
+      });
     } catch (error) {
       log(
         error instanceof JevError
@@ -172,6 +177,11 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
     aizuchi_type: decision.type,
     band: decision.band,
     anger: decision.anger ?? false,
+    topic_wrap: decision.topicWrap ?? false,
+    empathy_chain: decision.chain?.nextState ?? {
+      streak: input.empathy_chain?.streak ?? 0,
+      pending: input.empathy_chain?.pending ?? 0,
+    },
     judgment: buildJudgmentSummary(answers, decision),
   };
   return json(response, 200);

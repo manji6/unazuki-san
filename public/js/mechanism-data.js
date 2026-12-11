@@ -44,4 +44,5 @@ export const THRESHOLDS = Object.freeze({
   highConfidence: 0.8,
   flatStance: 0.15,
   selfDeprecation: 0.5,
+  topicWrap: 0.5,
 });

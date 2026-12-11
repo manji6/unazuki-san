@@ -29,6 +29,23 @@ function isText(value) {
 }
 
 /**
+ * topic_wrap セル（弱/中/強が非空の文字列配列）を確認する。不正なら null。
+ * @param {unknown} value
+ * @returns {Record<string, string[]> | null}
+ */
+function parseTopicWrap(value) {
+  if (!isObject(value)) return null;
+  /** @type {Record<string, string[]>} */
+  const cells = {};
+  for (const band of BANDS) {
+    const texts = value[band];
+    if (!Array.isArray(texts) || texts.length === 0 || !texts.every(isText)) return null;
+    cells[band] = [...texts];
+  }
+  return cells;
+}
+
+/**
  * 表示に必要な項目だけを確認して取り出す。不備があれば null。
  * @param {unknown} data
  * @param {string} expectedId
@@ -52,6 +69,9 @@ export function parseCharacter(data, expectedId) {
       dictionary[type][band] = [...texts];
     }
   }
+  // 話題の区切り（なるほど型）は任意。不正なら無かったものとして扱い、キャラクターは落とさない
+  const topicWrap = parseTopicWrap(source.topic_wrap);
+  if (topicWrap) dictionary.topic_wrap = topicWrap;
   return {
     id: expectedId,
     display_name: data.display_name,

@@ -10,7 +10,7 @@ describe("固定 Questions", () => {
     expect(JSON.stringify(QUESTIONS)).toBe(JSON.stringify(expected));
   });
 
-  it("8問で、相槌は question_back を含まない5種", () => {
+  it("9問で、相槌は question_back を含まない5種", () => {
     expect(Object.keys(QUESTIONS)).toEqual([
       "aizuchi_type",
       "is_finished",
@@ -20,6 +20,7 @@ describe("固定 Questions", () => {
       "expressed_intensity",
       "self_deprecation",
       "hostility_to_partner",
+      "topic_wrap",
     ]);
     expect(Object.keys(QUESTIONS.aizuchi_type.criteria)).toEqual([
       "nod_listen",
@@ -49,6 +50,21 @@ describe("parseJevAnswers（hostility_to_partner）", () => {
   it("hostility_to_partner が欠けたら fail", () => {
     const body = jevResponseBody() as { answers: Record<string, unknown> };
     delete body.answers.hostility_to_partner;
+    expect(parseJevAnswers(body).ok).toBe(false);
+  });
+});
+
+describe("parseJevAnswers（topic_wrap）", () => {
+  it("topic_wrap を取り出す", () => {
+    const parsed = parseJevAnswers(jevResponseBody({ topicWrap: 0.72 }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.topicWrap).toBe(0.72);
+  });
+
+  it("topic_wrap が欠けたら fail", () => {
+    const body = jevResponseBody() as { answers: Record<string, unknown> };
+    delete body.answers.topic_wrap;
     expect(parseJevAnswers(body).ok).toBe(false);
   });
 });

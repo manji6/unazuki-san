@@ -155,6 +155,35 @@ describe("acceptReply（怒り応答）", () => {
   });
 });
 
+describe("acceptReply（共感の連鎖）", () => {
+  it("初期値は { streak: 0, pending: 0 } と lastReplyWasEmpathy: false", () => {
+    const conversation = createChatStore().get("alpha");
+    expect(conversation.empathyChain).toEqual({ streak: 0, pending: 0 });
+    expect(conversation.lastReplyWasEmpathy).toBe(false);
+  });
+
+  it("empathy_chain があれば置き換え、共感応答なら true、うなずきなら false", () => {
+    const conversation = createChatStore().get("alpha");
+    acceptReply(conversation, { messages: ["わかる"], aizuchi_type: "empathize_negative", band: "弱", empathy_chain: { streak: 1, pending: 0 } });
+    expect(conversation.empathyChain).toEqual({ streak: 1, pending: 0 });
+    expect(conversation.lastReplyWasEmpathy).toBe(true);
+    acceptReply(conversation, { messages: ["やったね"], aizuchi_type: "empathize_positive", band: "弱", empathy_chain: { streak: 2, pending: 1 } });
+    expect(conversation.empathyChain).toEqual({ streak: 2, pending: 1 });
+    expect(conversation.lastReplyWasEmpathy).toBe(true);
+    acceptReply(conversation, { messages: ["うん"], aizuchi_type: "nod_listen", band: "弱", empathy_chain: { streak: 0, pending: 0 } });
+    expect(conversation.empathyChain).toEqual({ streak: 0, pending: 0 });
+    expect(conversation.lastReplyWasEmpathy).toBe(false);
+  });
+
+  it("怒り応答は lastReplyWasEmpathy を false にし、empathy_chain が無ければ連鎖は据え置く", () => {
+    const conversation = createChatStore().get("alpha");
+    acceptReply(conversation, { messages: ["わかる"], aizuchi_type: "empathize_negative", band: "弱", empathy_chain: { streak: 1, pending: 1 } });
+    acceptReply(conversation, { messages: ["ひどいよ"], aizuchi_type: "empathize_negative", band: "弱", anger: true });
+    expect(conversation.lastReplyWasEmpathy).toBe(false);
+    expect(conversation.empathyChain).toEqual({ streak: 1, pending: 1 });
+  });
+});
+
 describe("buildRequest", () => {
   it("サーバーの入力検証を通る形で、対象より前の直近ターンだけを入れる", () => {
     const store = createChatStore();
@@ -172,7 +201,24 @@ describe("buildRequest", () => {
       consecutive_user_messages: 1,
       last_aizuchi_type: "nod_listen",
       recent_aizuchi_texts: ["うんうん"],
+      empathy_chain: { prev_reply_empathy: false, streak: 0, pending: 0 },
     });
+    expect(validateAizuchiRequest(body).ok).toBe(true);
+  });
+
+  it("empathy_chain に直前の共感応答の有無と連鎖の状態を載せる", () => {
+    const store = createChatStore();
+    const conversation = store.get("alpha");
+    conversation.messages.push({ id: store.nextId(), role: "user", text: "やったよ" });
+    acceptReply(conversation, {
+      messages: ["やったね！"],
+      aizuchi_type: "empathize_positive",
+      band: "中",
+      empathy_chain: { streak: 2, pending: 1 },
+    });
+    const message = beginSend(store, conversation, "次の話")!;
+    const body = buildRequest(conversation, message);
+    expect(body.empathy_chain).toEqual({ prev_reply_empathy: true, streak: 2, pending: 1 });
     expect(validateAizuchiRequest(body).ok).toBe(true);
   });
 

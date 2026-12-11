@@ -56,7 +56,7 @@ function flowSection(name) {
   const steps = [
     ["あなたが送信", "送信ボタンか Enter を押したときだけ動きます"],
     ["会話を State（JSON）にまとめる", "直近の会話と、いまの発話をひとまとめに"],
-    ["Jev に7つの質問を1回で聞く", "返ってくるのは確率や段階などの数値だけ"],
+    ["Jev に9つの質問を1回で聞く", "返ってくるのは確率や段階などの数値だけ"],
     ["門番チェック", "迷いがあれば、軽いうなずきに倒します"],
     ["相槌辞書から1文選ぶ", `${name}の辞書から、直近2回と被らない文を`],
     [`${name}が返す`, "強いおどろきのときは、2つ続けて返すことも"],
@@ -108,17 +108,19 @@ function questionsSection() {
     '  "intensity":     { "type": "score", … },',
     '  "stance_shown":  { "type": "noul", … },',
     '  "expressed_intensity": { "type": "score", … },',
-    '  "self_deprecation": { "type": "noul", … }',
+    '  "self_deprecation": { "type": "noul", … },',
+    '  "hostility_to_partner": { "type": "noul", … },',
+    '  "topic_wrap": { "type": "noul", … }',
     "}",
   ].join("\n");
 
   const typeOrder = /** @type {(keyof typeof ex.typeProbabilities)[]} */ (Object.keys(ex.typeProbabilities));
 
-  return section("how-questions", "2", "7つの質問（実例）", [
+  return section("how-questions", "2", "9つの質問（実例）", [
     h(
       "p",
       { class: "how-text" },
-      "Jev には7つの質問を1回で聞きます。まず、はじめからある4つの質問を、サンプルの発話1件に当てた実際の結果です。",
+      "Jev には9つの質問を1回で聞きます。まず、はじめからある4つの質問を、サンプルの発話1件に当てた実際の結果です。",
     ),
     h("div", { class: "example-utterance" }, [
       h("span", { class: "example-label" }, "発話"),
@@ -178,11 +180,11 @@ function questionsSection() {
         h("p", { class: "question-result" }, `→ 段階${level}＝強さ「${walk.band}」`),
       ]),
     ]),
-    h("h3", { class: "how-subheading" }, "あとから足した3つの質問"),
+    h("h3", { class: "how-subheading" }, "あとから足した質問"),
     h(
       "p",
       { class: "how-text" },
-      "判定の精度を上げるために、あとから3つの質問を足しました。こちらは実測の数値例を載せず、何を聞くかと使い道だけを説明します。",
+      "判定の精度を上げるために、あとから質問を足しました。こちらは実測の数値例を載せず、何を聞くかと使い道だけを説明します。",
     ),
     h("div", { class: "question-grid" }, [
       h("article", { class: "question-card" }, [
@@ -210,6 +212,15 @@ function questionsSection() {
           "p",
           { class: "how-note" },
           "「私がダメで」のように、自分を下げる言い方かどうかを聞きます。当てはまるときは、強い相槌が逆効果になりやすいので、自己卑下ガードで使います。",
+        ),
+      ]),
+      h("article", { class: "question-card" }, [
+        h("p", { class: "question-kind" }, "Noul・はい／いいえ"),
+        h("h3", { class: "question-title" }, "話題の区切りとして『なるほど』が合う？"),
+        h(
+          "p",
+          { class: "how-note" },
+          "新しい情報や経緯がひと通り出そろい、聞き手の理解が更新される場面かどうかを聞きます。当てはまるときは、ふつうのうなずきの代わりに『なるほど』型の相槌に差し替えます。",
         ),
       ]),
     ]),
