@@ -40,7 +40,10 @@ export function bandForLevel(level) {
  * @property {number} isFinished
  * @property {number} needsEmpathy
  * @property {readonly number[]} intensityProbabilities
- * @typedef {{ id: "finished" | "confidence" | "empathy", passed: boolean, skipped: boolean }} GateStep
+ * @property {number} [stanceShown] 未指定ならフラット報告ガードは発動しない
+ * @property {readonly number[]} [expressedProbabilities] 未指定ならフラット報告ガードを評価しない
+ * @property {number} [selfDeprecation] 未指定は 0
+ * @typedef {{ id: "finished" | "confidence" | "empathy" | "flat_report" | "self_deprecation", passed: boolean, skipped: boolean }} GateStep
  * @typedef {{ steps: GateStep[], type: string, band: string, level: number | null }} GateWalk
  */
 
@@ -81,7 +84,27 @@ export function walkGates(input) {
   }
 
   const level = intensityLevel(input.intensityProbabilities);
-  return { steps, type: input.selectedType, band: bandForLevel(level), level };
+  let band = bandForLevel(level);
+
+  // フラット報告ガード: 感情が言葉に出ていない平坦な報告は弱に抑える（surprise は除外）
+  if (
+    input.stanceShown !== undefined &&
+    input.stanceShown < THRESHOLDS.flatStance &&
+    input.expressedProbabilities !== undefined &&
+    intensityLevel(input.expressedProbabilities) === 1 &&
+    input.selectedType !== "surprise" &&
+    band !== "弱"
+  ) {
+    band = "弱";
+    steps.push({ id: "flat_report", passed: false, skipped: false });
+  }
+  // 自己卑下ガード: 自分を責める発話に強い相槌は重いので中までに抑える
+  if ((input.selfDeprecation ?? 0) >= THRESHOLDS.selfDeprecation && band === "強") {
+    band = "中";
+    steps.push({ id: "self_deprecation", passed: false, skipped: false });
+  }
+
+  return { steps, type: input.selectedType, band, level };
 }
 
 /**

@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { buildJevRequestBody, buildState } from "../src/jev";
+import { buildJevRequestBody, buildState, parseJevAnswers } from "../src/jev";
 import { JEV_MODEL, QUESTIONS } from "../src/questions";
 import { validateCharacter } from "../src/characters";
 import expected from "./fixtures/questions.json";
-import { makeCharacterData } from "./helpers";
+import { jevResponseBody, makeCharacterData } from "./helpers";
 
 describe("固定 Questions", () => {
   it("正本と一字一句・キー順まで同じ", () => {
     expect(JSON.stringify(QUESTIONS)).toBe(JSON.stringify(expected));
   });
 
-  it("4問で、相槌は question_back を含まない5種", () => {
-    expect(Object.keys(QUESTIONS)).toEqual(["aizuchi_type", "is_finished", "needs_empathy", "intensity"]);
+  it("7問で、相槌は question_back を含まない5種", () => {
+    expect(Object.keys(QUESTIONS)).toEqual([
+      "aizuchi_type",
+      "is_finished",
+      "needs_empathy",
+      "intensity",
+      "stance_shown",
+      "expressed_intensity",
+      "self_deprecation",
+    ]);
     expect(Object.keys(QUESTIONS.aizuchi_type.criteria)).toEqual([
       "nod_listen",
       "empathize_positive",
@@ -24,6 +32,32 @@ describe("固定 Questions", () => {
   it("Score の criteria は配列形式", () => {
     expect(Array.isArray(QUESTIONS.intensity.criteria)).toBe(true);
     expect(QUESTIONS.intensity.criteria).toHaveLength(5);
+    expect(Array.isArray(QUESTIONS.expressed_intensity.criteria)).toBe(true);
+    expect(QUESTIONS.expressed_intensity.criteria).toHaveLength(5);
+  });
+});
+
+describe("parseJevAnswers（新3問）", () => {
+  it("stance_shown・self_deprecation・expressed_intensity を取り出す", () => {
+    const parsed = parseJevAnswers(
+      jevResponseBody({ stanceShown: 0.3, selfDeprecation: 0.6, expressedProbabilities: [0.1, 0.2, 0.3, 0.4, 0] }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.stanceShown).toBe(0.3);
+    expect(parsed.value.selfDeprecation).toBe(0.6);
+    expect(parsed.value.expressedIntensity).toEqual({
+      score: 2,
+      confidence: 0.7,
+      probabilities: [0.1, 0.2, 0.3, 0.4, 0],
+    });
+  });
+
+  it.each(["stance_shown", "self_deprecation", "expressed_intensity"])("%s が欠けたら fail", (key) => {
+    const body = jevResponseBody() as { answers: Record<string, unknown> };
+    delete body.answers[key];
+    const parsed = parseJevAnswers(body);
+    expect(parsed.ok).toBe(false);
   });
 });
 

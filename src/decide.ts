@@ -13,6 +13,10 @@ export const THRESHOLDS = {
   highConfidence: 0.8,
   /** 2連バブルの2つ目（共感）に必要な最低確率 */
   followUpEmpathy: 0.1,
+  /** stance_shown がこれ未満なら「立場が示されていない」と確信してよい */
+  flatStance: 0.15,
+  /** self_deprecation がこれ以上なら自己卑下とみなす */
+  selfDeprecation: 0.5,
 } as const;
 
 export type DecisionReason =
@@ -31,6 +35,8 @@ export interface Decision {
   reason: DecisionReason;
   /** 強×surprise のときに続ける共感の種類（なければ null） */
   followUp: "empathize_positive" | "empathize_negative" | null;
+  /** 発動したガード（selected 経路のみ。fallback は空） */
+  guards: readonly ("flat_report" | "self_deprecation")[];
 }
 
 /**
@@ -54,7 +60,7 @@ export function bandForLevel(level: number): Band {
 
 /** いちばん無難な相槌（うなずき・弱）。迷ったときや判定できなかったときに使う。 */
 export function fallback(reason: DecisionReason): Decision {
-  return { type: "nod_listen", band: "弱", reason, followUp: null };
+  return { type: "nod_listen", band: "弱", reason, followUp: null, guards: [] };
 }
 
 /** 強×surprise の2つ目に使う共感の種類。どちらも低すぎれば null（1バブルのみ）。 */
@@ -77,7 +83,7 @@ export function decide(answers: JevAnswers): Decision {
       confidence >= THRESHOLDS.highConfidence &&
       answers.needsEmpathy >= THRESHOLDS.needsEmpathy
     ) {
-      return { type: choice, band: "弱", reason: "mid_story_empathy", followUp: null };
+      return { type: choice, band: "弱", reason: "mid_story_empathy", followUp: null, guards: [] };
     }
     return fallback("not_finished");
   }
@@ -93,9 +99,27 @@ export function decide(answers: JevAnswers): Decision {
     return fallback("no_empathy_needed");
   }
 
-  const band = bandForLevel(intensityLevel(answers.intensity.probabilities));
+  let band = bandForLevel(intensityLevel(answers.intensity.probabilities));
+  const guards: ("flat_report" | "self_deprecation")[] = [];
+
+  // フラット報告ガード: 感情が言葉に出ていない平坦な報告は弱に抑える（surprise は除外）
+  if (
+    band !== "弱" &&
+    choice !== "surprise" &&
+    answers.stanceShown < THRESHOLDS.flatStance &&
+    intensityLevel(answers.expressedIntensity.probabilities) === 1
+  ) {
+    band = "弱";
+    guards.push("flat_report");
+  }
+  // 自己卑下ガード: 自分を責める発話に強い相槌は重いので中までに抑える
+  if (answers.selfDeprecation >= THRESHOLDS.selfDeprecation && band === "強") {
+    band = "中";
+    guards.push("self_deprecation");
+  }
+
   const followUp = choice === "surprise" && band === "強" ? followUpEmpathy(answers) : null;
-  return { type: choice, band, reason: "selected", followUp };
+  return { type: choice, band, reason: "selected", followUp, guards };
 }
 
 /** 0以上1未満の乱数を返す関数（テストで差し替え可能） */

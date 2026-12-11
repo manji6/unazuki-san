@@ -56,6 +56,12 @@ export interface AnswerOptions {
   isFinished?: number;
   needsEmpathy?: number;
   intensityProbabilities?: [number, number, number, number, number];
+  /** 既定 0.9（立場が示されている＝ガードが発動しない値） */
+  stanceShown?: number;
+  /** 既定 0.1 */
+  selfDeprecation?: number;
+  /** 既定は段階3（ガードが発動しない値） */
+  expressedProbabilities?: [number, number, number, number, number];
 }
 
 /** Jev の生応答（API 形式）を作る */
@@ -71,6 +77,7 @@ export function jevResponseBody(options: AnswerOptions = {}): Record<string, unk
     ...options.typeProbabilities,
   };
   const intensity = options.intensityProbabilities ?? [0, 0, 1, 0, 0];
+  const expressed = options.expressedProbabilities ?? [0, 0, 1, 0, 0];
   return {
     answers: {
       aizuchi_type: { choice, confidence: options.confidence ?? 0.9, probabilities },
@@ -81,6 +88,13 @@ export function jevResponseBody(options: AnswerOptions = {}): Record<string, unk
         confidence: 0.7,
         probabilities: Object.fromEntries(intensity.map((p, i) => [String(i), p])),
       },
+      stance_shown: { noul: options.stanceShown ?? 0.9 },
+      expressed_intensity: {
+        score: 2,
+        confidence: 0.7,
+        probabilities: Object.fromEntries(expressed.map((p, i) => [String(i), p])),
+      },
+      self_deprecation: { noul: options.selfDeprecation ?? 0.1 },
     },
   };
 }

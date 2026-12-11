@@ -75,6 +75,14 @@ export interface JudgmentSummary {
   intensity_percent: number | null;
   /** Score の段階1〜5すべての確率（percent は整数。判定なしは空配列） */
   intensity_stages: { level: number; percent: number }[];
+  /** 発話に本人の評価・感情が示されている確率（stance_shown を % 化） */
+  stance_shown_percent: number | null;
+  /** 自己卑下の確率（self_deprecation を % 化） */
+  self_deprecation_percent: number | null;
+  /** 発話に表れた感情の強さ（Score argmax、1〜5）とその確率 */
+  expressed_intensity_level: number | null;
+  expressed_intensity_percent: number | null;
+  expressed_intensity_stages: { level: number; percent: number }[];
   /** 2連バブル（共感の追い打ち）があるか */
   follow_up: boolean;
   /** 門番の分岐トレース（実際に通った分岐だけ、実値入りの文） */

@@ -48,6 +48,17 @@ function parseJudgment(value) {
           .filter((s) => isObject(s) && typeof s.level === "number" && typeof s.percent === "number")
           .map((s) => ({ level: s.level, percent: s.percent }))
       : [],
+    stance_shown_percent: typeof value.stance_shown_percent === "number" ? value.stance_shown_percent : null,
+    self_deprecation_percent: typeof value.self_deprecation_percent === "number" ? value.self_deprecation_percent : null,
+    expressed_intensity_level:
+      typeof value.expressed_intensity_level === "number" ? value.expressed_intensity_level : null,
+    expressed_intensity_percent:
+      typeof value.expressed_intensity_percent === "number" ? value.expressed_intensity_percent : null,
+    expressed_intensity_stages: Array.isArray(value.expressed_intensity_stages)
+      ? value.expressed_intensity_stages
+          .filter((s) => isObject(s) && typeof s.level === "number" && typeof s.percent === "number")
+          .map((s) => ({ level: s.level, percent: s.percent }))
+      : [],
     follow_up: value.follow_up === true,
     steps: Array.isArray(value.steps) ? value.steps.filter((s) => typeof s === "string") : [],
     gated: value.gated === true,

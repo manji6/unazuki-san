@@ -88,6 +88,17 @@ describe("POST /api/aizuchi 成功", () => {
           { level: 4, percent: 0 },
           { level: 5, percent: 0 },
         ],
+        stance_shown_percent: 90,
+        self_deprecation_percent: 10,
+        expressed_intensity_level: 3,
+        expressed_intensity_percent: 100,
+        expressed_intensity_stages: [
+          { level: 1, percent: 0 },
+          { level: 2, percent: 0 },
+          { level: 3, percent: 100 },
+          { level: 4, percent: 0 },
+          { level: 5, percent: 0 },
+        ],
         follow_up: false,
         steps: [
           "① 話し終えた 90% ≥ 50% → 一区切りついた",
@@ -99,6 +110,22 @@ describe("POST /api/aizuchi 成功", () => {
         note: null,
       },
     });
+  });
+
+  it("ガード発動時は band が下がり、サマリーに ⑤ が出る", async () => {
+    const { deps } = setup({}, jevResponseBody({
+      choice: "empathize_negative",
+      intensityProbabilities: [0, 0, 0, 1, 0],
+      selfDeprecation: 0.8,
+    }));
+    const body = (await readJson(await handleRequest(post(validRequest()), deps))) as {
+      band: string;
+      judgment: { final_band: string; self_deprecation_percent: number; steps: string[] };
+    };
+    expect(body.band).toBe("中");
+    expect(body.judgment.final_band).toBe("中");
+    expect(body.judgment.self_deprecation_percent).toBe(80);
+    expect(body.judgment.steps.at(-1)).toBe("⑤ 自己卑下 80% → 強さは中までに抑えた");
   });
 
   it("Jev へ固定 Questions・State・キーを送る", async () => {
@@ -298,7 +325,7 @@ async function expectFallback(response: Response, logs: string[] = []): Promise<
   expect(response.status).toBe(200);
   const text = await response.text();
   const body = JSON.parse(text) as Record<string, unknown>;
-  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, intensity_stages: [], follow_up: false, steps: ["判定が取れなかったので、いちばん無難な相槌を返しました"], gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
+  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, intensity_stages: [], stance_shown_percent: null, self_deprecation_percent: null, expressed_intensity_level: null, expressed_intensity_percent: null, expressed_intensity_stages: [], follow_up: false, steps: ["判定が取れなかったので、いちばん無難な相槌を返しました"], gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
   // 内部エラーの詳細やキーは応答にもログにも出さない。ログに発話内容を残さない。
   expect(text).not.toMatch(/error|Jev|secret/i);
   expect(text).not.toContain(API_KEY);
@@ -371,6 +398,26 @@ describe("Jev の異常（エラーにせず、無難な相槌を返す）", () 
     ["intensity の確率が足りない", (() => {
       const b = jevResponseBody() as { answers: { intensity: { probabilities: Record<string, number> } } };
       delete b.answers.intensity.probabilities["4"];
+      return b;
+    })()],
+    ["stance_shown がない", (() => {
+      const b = jevResponseBody() as { answers: Record<string, unknown> };
+      delete b.answers.stance_shown;
+      return b;
+    })()],
+    ["self_deprecation が範囲外", (() => {
+      const b = jevResponseBody() as { answers: Record<string, unknown> };
+      b.answers.self_deprecation = { noul: 1.2 };
+      return b;
+    })()],
+    ["expressed_intensity の確率が足りない", (() => {
+      const b = jevResponseBody() as { answers: { expressed_intensity: { probabilities: Record<string, number> } } };
+      delete b.answers.expressed_intensity.probabilities["0"];
+      return b;
+    })()],
+    ["expressed_intensity がない", (() => {
+      const b = jevResponseBody() as { answers: Record<string, unknown> };
+      delete b.answers.expressed_intensity;
       return b;
     })()],
     ["intensity.score が NaN 相当", (() => {

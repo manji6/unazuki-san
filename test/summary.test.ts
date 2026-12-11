@@ -104,6 +104,61 @@ describe("buildJudgmentSummary", () => {
     ]);
   });
 
+  it("新フィールド: stance・自己卑下・表明の強さが詰まる", () => {
+    const a = answers({
+      choice: "empathize_positive",
+      stanceShown: 0.62,
+      selfDeprecation: 0.07,
+      expressedProbabilities: [0, 0.2, 0.1, 0.7, 0],
+    });
+    const summary = buildJudgmentSummary(a, decide(a));
+    expect(summary.stance_shown_percent).toBe(62);
+    expect(summary.self_deprecation_percent).toBe(7);
+    expect(summary.expressed_intensity_level).toBe(4);
+    expect(summary.expressed_intensity_percent).toBe(70);
+    expect(summary.expressed_intensity_stages).toEqual([
+      { level: 1, percent: 0 },
+      { level: 2, percent: 20 },
+      { level: 3, percent: 10 },
+      { level: 4, percent: 70 },
+      { level: 5, percent: 0 },
+    ]);
+  });
+
+  it("steps: フラット報告ガードは ⑤ に実値入りで追加される", () => {
+    const steps = stepsFor({
+      choice: "empathize_positive",
+      intensityProbabilities: [0, 0, 0, 1, 0],
+      stanceShown: 0.08,
+      expressedProbabilities: [1, 0, 0, 0, 0],
+    });
+    expect(steps).toEqual([
+      "① 話し終えた 90% ≥ 50% → 一区切りついた",
+      "② 確信度 90% ≥ 40% → 通過",
+      "③ 同調 90% ≥ 50% → 門番を通過",
+      "④ 強さは段階4（100%）が最頻 → 強",
+      "⑤ stance 8%（ほぼ示されていない）・表明の強さは段階1 → 平坦な報告なので弱に抑えた",
+    ]);
+  });
+
+  it("steps: 自己卑下ガードは ⑤ に実値入りで追加される", () => {
+    const steps = stepsFor({
+      choice: "empathize_negative",
+      intensityProbabilities: [0, 0, 0, 1, 0],
+      selfDeprecation: 0.83,
+    });
+    expect(steps.slice(3)).toEqual([
+      "④ 強さは段階4（100%）が最頻 → 強",
+      "⑤ 自己卑下 83% → 強さは中までに抑えた",
+    ]);
+    const a = answers({ choice: "empathize_negative", intensityProbabilities: [0, 0, 0, 1, 0], selfDeprecation: 0.83 });
+    expect(buildJudgmentSummary(a, decide(a)).final_band).toBe("中");
+  });
+
+  it("steps: ガードが発動していなければ ⑤ はない", () => {
+    expect(stepsFor({ choice: "empathize_positive" })).toHaveLength(4);
+  });
+
   it("intensity_stages は段階1〜5の確率、follow_up は2連バブルの有無", () => {
     const a = answers({
       choice: "surprise",
@@ -124,14 +179,19 @@ describe("buildJudgmentSummary", () => {
   });
 
   it("判定なしの steps は1件、intensity_stages は空、follow_up は false", () => {
-    const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null });
+    const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null, guards: [] });
     expect(summary.steps).toEqual(["判定が取れなかったので、いちばん無難な相槌を返しました"]);
     expect(summary.intensity_stages).toEqual([]);
+    expect(summary.stance_shown_percent).toBeNull();
+    expect(summary.self_deprecation_percent).toBeNull();
+    expect(summary.expressed_intensity_level).toBeNull();
+    expect(summary.expressed_intensity_percent).toBeNull();
+    expect(summary.expressed_intensity_stages).toEqual([]);
     expect(summary.follow_up).toBe(false);
   });
 
   it("判定が取れなかった場合は available=false で無難な相槌の説明になる", () => {
-    const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null });
+    const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null, guards: [] });
     expect(summary.available).toBe(false);
     expect(summary.confidence_percent).toBeNull();
     expect(summary.raw_type).toBeNull();
