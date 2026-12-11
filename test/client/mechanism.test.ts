@@ -229,14 +229,14 @@ describe("実例（最終5種版の実測値）", () => {
 describe("仕組みページの文言（9つの質問・後段ガード）", () => {
   const source = readFileSync("public/js/how-view.js", "utf8");
 
-  it("質問数が9つで、追加の質問は数値例なしの別セクションにある", () => {
+  it("質問数が9つで、そのほかの質問は数値例なしの別セクションにある", () => {
     expect(source).toContain("Jev に9つの質問を1回で聞く");
     expect(source).toContain("9つの質問（実例）");
     expect(source).not.toContain("7つの質問");
     expect(source).not.toContain("4つの質問（実例）");
     expect(source).not.toContain("Jev に4つの質問");
-    expect(source).not.toContain("あとから足した3つの質問");
-    expect(source).toContain("あとから足した質問");
+    expect(source).not.toContain("あとから");
+    expect(source).toContain("そのほかの質問");
     expect(source).toContain("話題の区切りとして『なるほど』が合う？");
     expect(source).toContain('"topic_wrap": { "type": "noul"');
     expect(source).toContain('"hostility_to_partner": { "type": "noul"');
@@ -252,7 +252,7 @@ describe("仕組みページの文言（9つの質問・後段ガード）", () 
   it("共感の連鎖管理（反応を見て次の共感の強さを調整する）が説明されている", () => {
     expect(source).toContain("次の共感を1段弱めます");
     expect(source).toContain("共感を1回休んで軽いうなずきに退きます");
-    expect(source).toContain("話題が変わったらこの調整は持ち越さず");
+    expect(source).toContain("話題が変わったら調整は持ち越さず");
     expect(source).toContain("共感が受け止められたものとして扱います");
   });
 });
