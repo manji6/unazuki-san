@@ -43,8 +43,9 @@ export function bandForLevel(level) {
  * @property {number} [stanceShown] 未指定ならフラット報告ガードは発動しない
  * @property {readonly number[]} [expressedProbabilities] 未指定ならフラット報告ガードを評価しない
  * @property {number} [selfDeprecation] 未指定は 0
+ * @property {number} [topicWrap] 話題の区切り（なるほど型）の確率。未指定なら発動しない
  * @typedef {{ id: "finished" | "confidence" | "empathy" | "flat_report" | "self_deprecation", passed: boolean, skipped: boolean }} GateStep
- * @typedef {{ steps: GateStep[], type: string, band: string, level: number | null }} GateWalk
+ * @typedef {{ steps: GateStep[], type: string, band: string, level: number | null, topicWrap?: true }} GateWalk
  */
 
 /**
@@ -104,6 +105,11 @@ export function walkGates(input) {
     steps.push({ id: "self_deprecation", passed: false, skipped: false });
   }
 
+  // 話題の区切り: うなずきのままなら「なるほど」型に差し替える（type/band は変えない。true のときだけ付ける）
+  if (input.selectedType === "nod_listen" && (input.topicWrap ?? 0) >= (THRESHOLDS.topicWrap ?? 0.5)) {
+    return { steps, type: input.selectedType, band, level, topicWrap: true };
+  }
+
   return { steps, type: input.selectedType, band, level };
 }
 
@@ -118,14 +124,19 @@ export function walkGates(input) {
  * @returns {MatrixRow[]}
  */
 export function buildMatrix(dictionary) {
-  return AIZUCHI_TYPES.map((type) => ({
+  /** @param {string} type @param {string} label @returns {MatrixRow} */
+  const row = (type, label) => ({
     type,
-    label: TYPE_LABELS[/** @type {keyof typeof TYPE_LABELS} */ (type)],
+    label,
     cells: BANDS.map((band) => {
       const texts = dictionary[type]?.[band] ?? [];
       return { band, text: texts[0] ?? "", count: texts.length };
     }),
-  }));
+  });
+  const rows = AIZUCHI_TYPES.map((type) => row(type, TYPE_LABELS[/** @type {keyof typeof TYPE_LABELS} */ (type)]));
+  // 辞書に topic_wrap があるときだけ「なるほど」の行を足す
+  if (dictionary.topic_wrap) rows.push(row("topic_wrap", "なるほど"));
+  return rows;
 }
 
 /**

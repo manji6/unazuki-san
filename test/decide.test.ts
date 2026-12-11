@@ -374,6 +374,113 @@ describe("当たり口調ゲートキーパー", () => {
   });
 });
 
+describe("topic_wrap（なるほど型）", () => {
+  it("choice が nod_listen で topicWrap >= 0.5 なら topicWrap: true（0.5 ちょうどで発動）", () => {
+    const d = decide(answers({ choice: "nod_listen", topicWrap: 0.5 }));
+    expect(d).toMatchObject({ type: "nod_listen", reason: "selected", topicWrap: true });
+  });
+
+  it("0.49 では発動せず、キー自体が付かない", () => {
+    const d = decide(answers({ choice: "nod_listen", topicWrap: 0.49 }));
+    expect(d).toEqual({ type: "nod_listen", band: "中", reason: "selected", followUp: null, guards: [] });
+    expect("topicWrap" in d).toBe(false);
+  });
+
+  it("タイプとバンドは変えない", () => {
+    const base = decide(answers({ choice: "nod_listen", topicWrap: 0.1 }));
+    const wrapped = decide(answers({ choice: "nod_listen", topicWrap: 0.9 }));
+    expect(wrapped.type).toBe(base.type);
+    expect(wrapped.band).toBe(base.band);
+  });
+
+  it("choice が共感系なら topicWrap が高くても付かない", () => {
+    expect(decide(answers({ choice: "empathize_positive", topicWrap: 0.99 })).topicWrap).toBeUndefined();
+    expect(decide(answers({ choice: "surprise", topicWrap: 0.99 })).topicWrap).toBeUndefined();
+  });
+
+  it("門番で倒れた経路では付かない", () => {
+    expect(decide(answers({ choice: "nod_listen", isFinished: 0.1, topicWrap: 0.99 })).topicWrap).toBeUndefined();
+    expect(decide(answers({ choice: "nod_listen", confidence: 0.2, topicWrap: 0.99 })).topicWrap).toBeUndefined();
+    expect(decide(answers({ choice: "nod_listen", hostilityToPartner: 0.9, topicWrap: 0.99 })).topicWrap).toBeUndefined();
+  });
+
+  it("composeMessages は topic_wrap セルから文を選ぶ", () => {
+    const d = decide(answers({ choice: "nod_listen", topicWrap: 0.9 }));
+    expect(composeMessages(d, character, [], fixedRandom(0))).toEqual(["tester:topic_wrap:中:0"]);
+    expect(composeMessages(d, character, ["tester:topic_wrap:中:0"], fixedRandom(0))).toEqual(["tester:topic_wrap:中:1"]);
+  });
+
+  it("topic_wrap セルの無いキャラクターでは nod_listen セルに落ちる", () => {
+    const data = makeCharacterData("plain") as { dictionary: Record<string, unknown> };
+    delete data.dictionary.topic_wrap;
+    const result = validateCharacter(data, "plain");
+    if (!result.ok) throw new Error(result.reason);
+    const d = decide(answers({ choice: "nod_listen", topicWrap: 0.9 }));
+    expect(composeMessages(d, result.value, [], fixedRandom(0))).toEqual(["plain:nod_listen:中:0"]);
+  });
+});
+
+describe("共感の連鎖管理（decide 経由）", () => {
+  const input = (streak: number, pending: number, prevReplyEmpathy: boolean, userText = "あとさ、続きなんだけど") => ({
+    state: { streak, pending },
+    prevReplyEmpathy,
+    userText,
+  });
+
+  it("chainInput が無ければ chain は付かない", () => {
+    expect("chain" in decide(answers({ choice: "empathize_negative" }))).toBe(false);
+  });
+
+  it("当たり口調のときは chain を付けない", () => {
+    const d = decide(answers({ hostilityToPartner: 0.9 }), input(1, 1, true));
+    expect("chain" in d).toBe(false);
+  });
+
+  it("調整が無ければ状態はそのまま、chain だけ記録される", () => {
+    const d = decide(answers({ choice: "empathize_negative" }), input(0, 0, false));
+    expect(d).toMatchObject({ type: "empathize_negative", band: "中" });
+    expect(d.chain).toEqual({
+      outcome: null,
+      reason: null,
+      adjustment: null,
+      discarded: false,
+      nextState: { streak: 0, pending: 0 },
+    });
+  });
+
+  it("pending=1 の共感は強さが一段下がる（down）", () => {
+    const d = decide(answers({ choice: "empathize_negative", intensityProbabilities: [0, 0, 0, 1, 0] }), input(1, 1, false));
+    expect(d).toMatchObject({ type: "empathize_negative", band: "中" });
+    expect(d.chain).toMatchObject({ adjustment: "down", nextState: { streak: 1, pending: 0 } });
+  });
+
+  it("pending>=2 で確信度が低ければ共感を休む（rest）", () => {
+    const d = decide(answers({ choice: "empathize_negative", confidence: 0.7 }), input(2, 2, false));
+    expect(d).toMatchObject({ type: "nod_listen", band: "弱", followUp: null });
+    expect(d.chain).toMatchObject({ adjustment: "rest", nextState: { streak: 2, pending: 0 } });
+  });
+
+  it("pending>=2 でも確信度が高ければ種類を保って一段下げる（safety）", () => {
+    const d = decide(
+      answers({ choice: "empathize_negative", confidence: 0.9, intensityProbabilities: [0, 0, 0, 1, 0] }),
+      input(2, 2, false),
+    );
+    expect(d).toMatchObject({ type: "empathize_negative", band: "中" });
+    expect(d.chain).toMatchObject({ adjustment: "safety" });
+  });
+
+  it("共感系でない最終タイプには調整せず、pending も消費しない", () => {
+    const d = decide(answers({ choice: "nod_listen" }), input(1, 1, false));
+    expect(d.chain).toMatchObject({ adjustment: null, nextState: { streak: 1, pending: 1 } });
+  });
+
+  it("門番で倒れた経路でも連鎖の評価は行う", () => {
+    const d = decide(answers({ choice: "nod_listen", isFinished: 0.1 }), input(0, 0, true, "そういえば、明日は？"));
+    expect(d.reason).toBe("not_finished");
+    expect(d.chain).toMatchObject({ outcome: "not_ratified", nextState: { streak: 1, pending: 1 } });
+  });
+});
+
 describe("辞書からの文選択", () => {
   const cell = ["a", "b", "c", "d", "e", "f"];
 

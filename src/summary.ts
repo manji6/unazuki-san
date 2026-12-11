@@ -1,4 +1,5 @@
 import { bandForLevel, intensityLevel, THRESHOLDS, type Decision } from "./decide";
+import type { ChainAdjustment } from "./empathy-chain";
 import type { JevAnswers } from "./jev";
 import { AIZUCHI_TYPE_LABELS, type JudgmentSummary } from "./types";
 
@@ -17,8 +18,25 @@ const GATE_NOTES: Record<Decision["reason"], string | null> = {
 
 const UNAVAILABLE_STEP = "判定が取れなかったので、いちばん無難な相槌を返しました";
 
-/** 門番の分岐トレースを decide.ts の判定順序どおりに作る（answers は非 null） */
+/** 連鎖調整のステップ文（番号プレフィックスは付けない） */
+const CHAIN_STEP_TEXTS: Record<ChainAdjustment, string> = {
+  down: "前回の共感が流れたようなので、強さを一段下げた",
+  rest: "前回の共感が続けて流れていたので、今回は共感を休んで軽いうなずきにした",
+  safety: "前回の共感が流れていたが、共感の確信度が高いので種類は保ち、強さだけ一段下げた",
+};
+
+/** 門番の分岐トレースに、連鎖管理のステップを末尾に足す（selected 経路は⑤〜、それ以外は②） */
 function buildSteps(answers: JevAnswers, decision: Decision): string[] {
+  const steps = buildGateSteps(answers, decision);
+  const adjustment = decision.chain?.adjustment;
+  if (!adjustment) return steps;
+  const mark = decision.reason === "selected" ? "⑤⑥⑦"[decision.guards.length] : "②";
+  steps.push(`${mark} ${CHAIN_STEP_TEXTS[adjustment]}`);
+  return steps;
+}
+
+/** 門番の分岐トレースを decide.ts の判定順序どおりに作る（answers は非 null） */
+function buildGateSteps(answers: JevAnswers, decision: Decision): string[] {
   if (decision.anger) {
     return [`当たり口調を検知（${percent(answers.hostilityToPartner)}%）→ 怒り応答`];
   }
@@ -67,6 +85,9 @@ function buildSteps(answers: JevAnswers, decision: Decision): string[] {
     const level = intensityLevel(answers.intensity.probabilities);
     const p = percent(answers.intensity.probabilities[level - 1] ?? 0);
     steps.push(`④ 強さは段階${level}（${p}%）が最頻 → ${bandForLevel(level)}`);
+    if (decision.topicWrap) {
+      steps.push(`④' 話題の区切り（なるほど型）${percent(answers.topicWrap)}% → 『なるほど』型の相槌に差し替えた`);
+    }
     decision.guards.forEach((guard, i) => {
       const mark = "⑤⑥"[i];
       if (guard === "flat_report") {
@@ -101,6 +122,8 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     stance_shown_percent: null,
     self_deprecation_percent: null,
     hostility_percent: null,
+    topic_wrap_percent: null,
+    topic_wrap: decision.topicWrap ?? false,
     anger: decision.anger ?? false,
     expressed_intensity_level: null,
     expressed_intensity_percent: null,
@@ -136,6 +159,7 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     stance_shown_percent: percent(answers.stanceShown),
     self_deprecation_percent: percent(answers.selfDeprecation),
     hostility_percent: percent(answers.hostilityToPartner),
+    topic_wrap_percent: percent(answers.topicWrap),
     expressed_intensity_level: expressedLevel,
     expressed_intensity_percent: percent(answers.expressedIntensity.probabilities[expressedLevel - 1] ?? 0),
     expressed_intensity_stages: answers.expressedIntensity.probabilities.map((p, i) => ({ level: i + 1, percent: percent(p) })),

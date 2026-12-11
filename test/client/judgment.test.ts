@@ -31,6 +31,8 @@ const base = {
   stance_shown_percent: 12,
   self_deprecation_percent: 7,
   hostility_percent: 5,
+  topic_wrap_percent: 20,
+  topic_wrap: false,
   anger: false,
   expressed_intensity_level: 2,
   expressed_intensity_percent: 60,
@@ -48,7 +50,7 @@ const base = {
 };
 
 describe("judgmentFlow", () => {
-  it("判定ありは質問順の8ブロックと門番ステップ・最終になる", () => {
+  it("判定ありは質問順の9ブロックと門番ステップ・最終になる", () => {
     const flow = judgmentFlow(base);
     expect(flow.questions.map((q) => [q.tag, q.title])).toEqual([
       ["Choice", "種類"],
@@ -59,7 +61,9 @@ describe("judgmentFlow", () => {
       ["Score", "表明の強さ"],
       ["Noul", "自己卑下"],
       ["Noul", "当たり口調"],
+      ["Noul", "話題の区切り（なるほど型）"],
     ]);
+    expect(flow.questions[8]?.body).toBe("20%");
     expect(flow.questions[4]?.body).toBe("12%");
     expect(flow.questions[5]?.body).toBe("1: 10% 2: 60% 3: 20% 4: 8% 5: 2%");
     expect(flow.questions[6]?.body).toBe("7%");
@@ -83,6 +87,7 @@ describe("judgmentFlow", () => {
       self_deprecation_percent: null,
       expressed_intensity_stages: [],
       hostility_percent: null,
+      topic_wrap_percent: null,
     });
     expect(flow.questions.map((q) => q.title)).toEqual(["種類", "話し終えたか", "同調が要るか", "強さ"]);
   });
@@ -91,7 +96,15 @@ describe("judgmentFlow", () => {
     const flow = judgmentFlow({ ...base, anger: true, hostility_percent: 83, steps: ["当たり口調を検知（83%）→ 怒り応答"] });
     expect(flow.final).toBe("最終: 怒り応答（警告）");
     expect(flow.steps).toEqual(["当たり口調を検知（83%）→ 怒り応答"]);
-    expect(flow.questions.at(-1)).toEqual({ tag: "Noul", title: "当たり口調", body: "83%" });
+    expect(flow.questions.find((q) => q.title === "当たり口調")).toEqual({ tag: "Noul", title: "当たり口調", body: "83%" });
+  });
+
+  it("topic_wrap が true のときは最終が「なるほど型・○」になる（怒り応答が優先）", () => {
+    const wrapped = { ...base, final_type: "nod_listen", final_type_label: "うなずき", final_band: "中", topic_wrap_percent: 72, topic_wrap: true };
+    const flow = judgmentFlow(wrapped);
+    expect(flow.final).toBe("最終: なるほど型・中");
+    expect(flow.questions.at(-1)).toEqual({ tag: "Noul", title: "話題の区切り（なるほど型）", body: "72%" });
+    expect(judgmentFlow({ ...wrapped, anger: true }).final).toBe("最終: 怒り応答（警告）");
   });
 
   it("判定なしは質問なし・フォールバック文1件・うなずき弱", () => {

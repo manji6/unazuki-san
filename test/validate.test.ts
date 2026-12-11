@@ -64,7 +64,8 @@ describe("リクエスト検証: 拒否", () => {
     ["last type が欠落の代わりに undefined 文字列", validRequest({ last_aizuchi_type: "undefined" })],
     ["直近相槌が3件", validRequest({ recent_aizuchi_texts: ["a", "b", "c"] })],
     ["直近相槌が文字列以外", validRequest({ recent_aizuchi_texts: [1] })],
-    ["直近相槌が長すぎ", validRequest({ recent_aizuchi_texts: ["a".repeat(LIMITS.maxAizuchiTextChars + 1)] })],
+    ["empathy_chain が不正", validRequest({ empathy_chain: { prev_reply_empathy: true, streak: 99, pending: 0 } })],
+    ["直近相槌が長すぎ",validRequest({ recent_aizuchi_texts: ["a".repeat(LIMITS.maxAizuchiTextChars + 1)] })],
   ];
 
   it.each(cases)("%s", (_, body) => {

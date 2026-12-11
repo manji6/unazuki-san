@@ -11,6 +11,10 @@ export function makeCharacterData(id: string, overrides: Record<string, unknown>
       dictionary[type][band] = Array.from({ length: 6 }, (_, i) => `${id}:${type}:${band}:${i}`);
     }
   }
+  dictionary.topic_wrap = {};
+  for (const band of BANDS) {
+    dictionary.topic_wrap[band] = Array.from({ length: 6 }, (_, i) => `${id}:topic_wrap:${band}:${i}`);
+  }
   return {
     id,
     display_name: `テスト${id}`,
@@ -63,6 +67,8 @@ export interface AnswerOptions {
   selfDeprecation?: number;
   /** 既定 0.05（当たり口調ではない＝ゲートキーパーは発動しない値） */
   hostilityToPartner?: number;
+  /** 既定 0.1（話題の区切りではない＝なるほど型が発動しない値） */
+  topicWrap?: number;
   /** 既定は段階3（ガードが発動しない値） */
   expressedProbabilities?: [number, number, number, number, number];
 }
@@ -99,6 +105,7 @@ export function jevResponseBody(options: AnswerOptions = {}): Record<string, unk
       },
       self_deprecation: { noul: options.selfDeprecation ?? 0.1 },
       hostility_to_partner: { noul: options.hostilityToPartner ?? 0.05 },
+      topic_wrap: { noul: options.topicWrap ?? 0.1 },
     },
   };
 }

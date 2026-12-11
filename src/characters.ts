@@ -2,6 +2,7 @@ import { isValidCharacterId, type ValidationResult } from "./validate";
 import {
   AIZUCHI_TYPES,
   BANDS,
+  TOPIC_WRAP,
   isPlainObject,
   type Character,
   type CharacterIndex,
@@ -79,11 +80,16 @@ export function validateCharacterIndex(data: unknown): ValidationResult<Characte
 function validateDictionary(data: unknown, seenOut?: Set<string>): ValidationResult<Dictionary> {
   if (!isPlainObject(data)) return fail("dictionary must be an object");
   for (const key of Object.keys(data)) {
-    if (!(AIZUCHI_TYPES as readonly string[]).includes(key)) return fail(`unknown aizuchi type: ${key}`);
+    if (key !== TOPIC_WRAP && !(AIZUCHI_TYPES as readonly string[]).includes(key)) {
+      return fail(`unknown aizuchi type: ${key}`);
+    }
   }
   const seen = new Set<string>();
   const result = {} as Record<string, Record<string, string[]>>;
-  for (const type of AIZUCHI_TYPES) {
+  // topic_wrap は任意キー（無くてもよい）。ある場合は相槌5種と同じセル規則で検証する
+  const cellKeys: string[] = [...AIZUCHI_TYPES];
+  if (Object.hasOwn(data, TOPIC_WRAP)) cellKeys.push(TOPIC_WRAP);
+  for (const type of cellKeys) {
     const cells = data[type];
     if (!isPlainObject(cells)) return fail(`dictionary.${type} must be an object`);
     for (const key of Object.keys(cells)) {

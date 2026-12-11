@@ -32,7 +32,16 @@ const REQUEST_KEYS = [
   "recent_aizuchi_texts",
 ] as const;
 
+/** リクエストの任意キー（無くてもよい） */
+const OPTIONAL_REQUEST_KEYS = ["empathy_chain"] as const;
+
 const TURN_KEYS = ["role", "text"] as const;
+const EMPATHY_CHAIN_KEYS = ["prev_reply_empathy", "streak", "pending"] as const;
+const EMPATHY_CHAIN_MAX = 10;
+
+function isChainCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= EMPATHY_CHAIN_MAX;
+}
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; reason: string };
 
@@ -78,8 +87,15 @@ function validateTurn(value: unknown, index: number): ValidationResult<Turn> {
 /** パース済み JSON を検証し、型付きのリクエストにする。未知フィールドは拒否する。 */
 export function validateAizuchiRequest(body: unknown): ValidationResult<AizuchiRequest> {
   if (!isPlainObject(body)) return fail("body must be a JSON object");
-  const keyError = hasExactKeys(body, REQUEST_KEYS);
-  if (keyError) return fail(keyError);
+  // 必須キーはすべて必要。許可するのは必須＋任意キーだけ
+  for (const key of Object.keys(body)) {
+    if (!(REQUEST_KEYS as readonly string[]).includes(key) && !(OPTIONAL_REQUEST_KEYS as readonly string[]).includes(key)) {
+      return fail(`unknown field: ${key}`);
+    }
+  }
+  for (const key of REQUEST_KEYS) {
+    if (!Object.hasOwn(body, key)) return fail(`missing field: ${key}`);
+  }
 
   if (!isValidCharacterId(body.character_id)) return fail("character_id is invalid");
 
@@ -123,6 +139,18 @@ export function validateAizuchiRequest(body: unknown): ValidationResult<AizuchiR
     recentTexts.push(raw as string);
   }
 
+  let chain: AizuchiRequest["empathy_chain"];
+  if (Object.hasOwn(body, "empathy_chain")) {
+    const raw = body.empathy_chain;
+    if (!isPlainObject(raw)) return fail("empathy_chain must be an object");
+    const chainKeyError = hasExactKeys(raw, EMPATHY_CHAIN_KEYS);
+    if (chainKeyError) return fail(`empathy_chain: ${chainKeyError}`);
+    if (typeof raw.prev_reply_empathy !== "boolean") return fail("empathy_chain.prev_reply_empathy is invalid");
+    if (!isChainCount(raw.streak)) return fail("empathy_chain.streak is invalid");
+    if (!isChainCount(raw.pending)) return fail("empathy_chain.pending is invalid");
+    chain = { prev_reply_empathy: raw.prev_reply_empathy, streak: raw.streak, pending: raw.pending };
+  }
+
   return {
     ok: true,
     value: {
@@ -132,6 +160,7 @@ export function validateAizuchiRequest(body: unknown): ValidationResult<AizuchiR
       consecutive_user_messages: consecutive,
       last_aizuchi_type: lastType,
       recent_aizuchi_texts: recentTexts,
+      ...(chain ? { empathy_chain: chain } : {}),
     },
   };
 }

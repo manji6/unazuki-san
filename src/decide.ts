@@ -1,5 +1,13 @@
 import type { JevAnswers } from "./jev";
-import type { AizuchiType, Band, Character } from "./types";
+import {
+  applyChainAdjustment,
+  evaluateChain,
+  isEmpathyType,
+  type ChainAdjustment,
+  type EmpathyChainState,
+  type EmpathyOutcome,
+} from "./empathy-chain";
+import { TOPIC_WRAP, type AizuchiType, type Band, type Character } from "./types";
 
 /** 判定しきい値（Jev の外で行う決定的なルール） */
 export const THRESHOLDS = {
@@ -19,6 +27,8 @@ export const THRESHOLDS = {
   selfDeprecation: 0.5,
   /** hostility_to_partner がこれ以上なら当たり口調とみなし、怒り応答に切り替える */
   hostility: 0.6,
+  /** topic_wrap がこれ以上なら、うなずきを「なるほど」型に差し替える */
+  topicWrap: 0.5,
 } as const;
 
 export type DecisionReason =
@@ -43,6 +53,24 @@ export interface Decision {
   guards: readonly ("flat_report" | "self_deprecation")[];
   /** 当たり口調への怒り応答かどうか（true のときだけ付く。type/band は仮値で、文は anger_responses から選ぶ） */
   anger?: boolean;
+  /** 「なるほど」型の辞書に差し替えるか（true のときだけ付く。type/band は変えず、文は topic_wrap セルから選ぶ） */
+  topicWrap?: boolean;
+  /** 共感の連鎖管理の結果（chain 入力があったときだけ付く。anger のときは付かない） */
+  chain?: {
+    outcome: EmpathyOutcome | null;
+    reason: string | null;
+    adjustment: ChainAdjustment | null;
+    discarded: boolean;
+    nextState: EmpathyChainState;
+  };
+}
+
+/** 共感の連鎖管理への入力 */
+export interface ChainInput {
+  state: EmpathyChainState;
+  /** 直前の返信が共感系だったか */
+  prevReplyEmpathy: boolean;
+  userText: string;
 }
 
 /**
@@ -83,11 +111,39 @@ export function followUpEmpathy(answers: JevAnswers): Decision["followUp"] {
   return positive > negative ? "empathize_positive" : "empathize_negative";
 }
 
-/** Jev の判定値から最終的な相槌タイプと強さを決める */
-export function decide(answers: JevAnswers): Decision {
+/** Jev の判定値から最終的な相槌タイプと強さを決める。chainInput があれば共感の連鎖管理も行う。 */
+export function decide(answers: JevAnswers, chainInput?: ChainInput): Decision {
   // 当たり口調のゲートキーパーは門番より前に判定する。即発動で、段階的な警告はしない。
   if (answers.hostilityToPartner >= THRESHOLDS.hostility) return angerDecision();
 
+  const decision = decideByGates(answers);
+  if (!chainInput) return decision;
+
+  const evaluation = evaluateChain(
+    chainInput.state,
+    chainInput.prevReplyEmpathy,
+    chainInput.userText,
+    answers.aizuchiType.choice,
+    answers.stanceShown >= 0.5,
+  );
+  const applied = applyChainAdjustment(decision, evaluation.state, answers.aizuchiType.confidence);
+  const adjusted: Decision = applied.adjustment
+    ? { ...decision, type: applied.type, band: applied.band, followUp: null }
+    : decision;
+  return {
+    ...adjusted,
+    chain: {
+      outcome: evaluation.outcome,
+      reason: evaluation.reason,
+      adjustment: applied.adjustment,
+      discarded: evaluation.discarded,
+      nextState: applied.state,
+    },
+  };
+}
+
+/** 門番・強さ・ガードによる決定（当たり口調と連鎖管理を除く） */
+function decideByGates(answers: JevAnswers): Decision {
   const { choice, confidence } = answers.aizuchiType;
 
   if (answers.isFinished < THRESHOLDS.finished) {
@@ -133,7 +189,10 @@ export function decide(answers: JevAnswers): Decision {
   }
 
   const followUp = choice === "surprise" && band === "強" ? followUpEmpathy(answers) : null;
-  return { type: choice, band, reason: "selected", followUp, guards };
+  const selected: Decision = { type: choice, band, reason: "selected", followUp, guards };
+  // 話題の区切りで「なるほど」型が自然なら、うなずきを差し替える（辞書の差し替えは composeMessages）
+  if (choice === "nod_listen" && answers.topicWrap >= THRESHOLDS.topicWrap) selected.topicWrap = true;
+  return selected;
 }
 
 /** 0以上1未満の乱数を返す関数（テストで差し替え可能） */
@@ -159,7 +218,9 @@ export function composeMessages(
   const avoid = recentTexts.slice(-2);
   // 怒り応答は相槌辞書ではなく専用リストから1文だけ返す（2連バブルなし）
   if (decision.anger) return [pickText(character.anger_responses, avoid, random)];
-  const first = pickText(character.dictionary[decision.type][decision.band], avoid, random);
+  // 「なるほど」型は辞書に topic_wrap セルがあるキャラクターだけ。無ければ通常の nod_listen セルに落とす
+  const wrapCells = decision.topicWrap ? character.dictionary[TOPIC_WRAP] : undefined;
+  const first = pickText((wrapCells ?? character.dictionary[decision.type])[decision.band], avoid, random);
   if (!decision.followUp) return [first];
   const second = pickText(character.dictionary[decision.followUp]["中"], [...avoid, first], random);
   return [first, second];

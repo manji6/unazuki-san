@@ -196,6 +196,51 @@ describe("buildJudgmentSummary", () => {
     expect(buildJudgmentSummary(plain, decide(plain)).follow_up).toBe(false);
   });
 
+  it("topic_wrap 発動時は ④ の直後にステップが入り、topic_wrap_percent が付く", () => {
+    const a = answers({ choice: "nod_listen", topicWrap: 0.72 });
+    const summary = buildJudgmentSummary(a, decide(a));
+    expect(summary.topic_wrap).toBe(true);
+    expect(summary.topic_wrap_percent).toBe(72);
+    expect(summary.steps.at(-1)).toBe("④' 話題の区切り（なるほど型）72% → 『なるほど』型の相槌に差し替えた");
+    expect(summary.steps.at(-2)).toMatch(/^④ /);
+  });
+
+  it("topic_wrap が不発なら false で、ステップも出ない（確率は出る）", () => {
+    const a = answers({ choice: "nod_listen", topicWrap: 0.3 });
+    const summary = buildJudgmentSummary(a, decide(a));
+    expect(summary.topic_wrap).toBe(false);
+    expect(summary.topic_wrap_percent).toBe(30);
+    expect(summary.steps.some((s) => s.startsWith("④'"))).toBe(false);
+  });
+
+  it("判定なしの topic_wrap は false・percent は null", () => {
+    const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null, guards: [] });
+    expect(summary.topic_wrap).toBe(false);
+    expect(summary.topic_wrap_percent).toBeNull();
+  });
+
+  it.each([
+    ["down", { state: { streak: 1, pending: 1 }, conf: 0.9 }, "前回の共感が流れたようなので、強さを一段下げた"],
+    ["rest", { state: { streak: 2, pending: 2 }, conf: 0.6 }, "前回の共感が続けて流れていたので、今回は共感を休んで軽いうなずきにした"],
+    ["safety", { state: { streak: 2, pending: 2 }, conf: 0.9 }, "前回の共感が流れていたが、共感の確信度が高いので種類は保ち、強さだけ一段下げた"],
+  ] as const)("連鎖調整 %s のステップが selected 経路の末尾に出る（⑤）", (adjustment, { state, conf }, text) => {
+    const a = answers({ choice: "empathize_negative", confidence: conf });
+    const d = decide(a, { state, prevReplyEmpathy: false, userText: "あとさ" });
+    expect(d.chain?.adjustment).toBe(adjustment);
+    expect(buildJudgmentSummary(a, d).steps.at(-1)).toBe(`⑤ ${text}`);
+  });
+
+  it("ガードが1つあるときは ⑥、門番で倒れた経路では ② になる", () => {
+    const guarded = answers({ choice: "empathize_negative", selfDeprecation: 0.9, intensityProbabilities: [0, 0, 0, 1, 0] });
+    const d1 = decide(guarded, { state: { streak: 1, pending: 1 }, prevReplyEmpathy: false, userText: "あとさ" });
+    expect(buildJudgmentSummary(guarded, d1).steps.at(-1)).toMatch(/^⑥ 前回の共感が流れた/);
+
+    const gated = answers({ choice: "empathize_negative", isFinished: 0.1, confidence: 0.95, needsEmpathy: 0.9 });
+    const d2 = decide(gated, { state: { streak: 1, pending: 1 }, prevReplyEmpathy: false, userText: "あとさ" });
+    expect(d2.reason).toBe("mid_story_empathy");
+    expect(buildJudgmentSummary(gated, d2).steps.at(-1)).toBe("② 前回の共感が流れたようなので、強さを一段下げた");
+  });
+
   it("判定なしの steps は1件、intensity_stages は空、follow_up は false", () => {
     const summary = buildJudgmentSummary(null, { type: "nod_listen", band: "弱", reason: "unavailable", followUp: null, guards: [] });
     expect(summary.steps).toEqual(["判定が取れなかったので、いちばん無難な相槌を返しました"]);

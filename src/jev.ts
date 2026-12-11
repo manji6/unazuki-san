@@ -44,6 +44,8 @@ export interface JevAnswers {
   selfDeprecation: number;
   /** 聞き手（宇奈月さん）に向けた攻撃・叱責・侮辱の確率 */
   hostilityToPartner: number;
+  /** 話題の一区切りで「なるほど」型の受け止めが自然な位置にある確率 */
+  topicWrap: number;
   /** ユーザーが言葉の上で表している感情の強さ（Score） */
   expressedIntensity: {
     score: number;
@@ -144,6 +146,8 @@ export function parseJevAnswers(data: unknown): ValidationResult<JevAnswers> {
   if (!isPlainObject(hostility) || !isProbability(hostility.noul)) {
     return fail("hostility_to_partner is invalid");
   }
+  const topicWrap = answers.topic_wrap;
+  if (!isPlainObject(topicWrap) || !isProbability(topicWrap.noul)) return fail("topic_wrap is invalid");
 
   return {
     ok: true,
@@ -155,6 +159,7 @@ export function parseJevAnswers(data: unknown): ValidationResult<JevAnswers> {
       stanceShown: stance.noul,
       selfDeprecation: selfDep.noul,
       hostilityToPartner: hostility.noul,
+      topicWrap: topicWrap.noul,
       expressedIntensity: expressed,
     },
   };

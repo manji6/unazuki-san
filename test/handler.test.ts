@@ -65,6 +65,8 @@ describe("POST /api/aizuchi 成功", () => {
       aizuchi_type: "empathize_positive",
       band: "中",
       anger: false,
+      topic_wrap: false,
+      empathy_chain: { streak: 0, pending: 0 },
       judgment: {
         available: true,
         final_type: "empathize_positive",
@@ -92,6 +94,8 @@ describe("POST /api/aizuchi 成功", () => {
         stance_shown_percent: 90,
         self_deprecation_percent: 10,
         hostility_percent: 5,
+        topic_wrap_percent: 10,
+        topic_wrap: false,
         anger: false,
         expressed_intensity_level: 3,
         expressed_intensity_percent: 100,
@@ -206,6 +210,89 @@ describe("POST /api/aizuchi 成功", () => {
       band: "弱",
       judgment: { available: true, raw_type: "surprise", gated: true, note: "話の途中なので、軽いうなずきにしました" },
     });
+  });
+});
+
+describe("topic_wrap と共感の連鎖管理", () => {
+  it("topic_wrap が発動すると topic_wrap セルから返り、応答とサマリーに反映される", async () => {
+    const { deps } = setup({}, jevResponseBody({ choice: "nod_listen", topicWrap: 0.8 }));
+    const body = await readJson(await handleRequest(post(validRequest()), deps));
+    expect(body).toMatchObject({
+      messages: ["alpha:topic_wrap:中:0"],
+      aizuchi_type: "nod_listen",
+      topic_wrap: true,
+      judgment: { topic_wrap: true, topic_wrap_percent: 80 },
+    });
+  });
+
+  it("empathy_chain が無ければ初期状態として扱い、そのまま返す", async () => {
+    const { deps } = setup();
+    const body = await readJson(await handleRequest(post(validRequest()), deps));
+    expect(body.empathy_chain).toEqual({ streak: 0, pending: 0 });
+  });
+
+  it("empathy_chain を往復できる（流れた共感が次の共感を弱め、状態が引き継がれる）", async () => {
+    // 1回目: 直前が共感で、今回は話題転換 → not_ratified で pending が立つ（今回は nod_listen なので調整なし）
+    const first = setup({}, jevResponseBody({ choice: "nod_listen" }));
+    const res1 = await readJson(
+      await handleRequest(
+        post(
+          validRequest({
+            latest_user_message: "そういえば、明日って雨だっけ",
+            empathy_chain: { prev_reply_empathy: true, streak: 0, pending: 0 },
+          }),
+        ),
+        first.deps,
+      ),
+    );
+    expect(res1.empathy_chain).toEqual({ streak: 1, pending: 1 });
+
+    // 2回目: 返された状態をそのまま送る。今回の共感は一段下がり、pending は消費される
+    const second = setup({}, jevResponseBody({ choice: "empathize_negative", intensityProbabilities: [0, 0, 0, 1, 0] }));
+    const res2 = await readJson(
+      await handleRequest(
+        post(
+          validRequest({
+            latest_user_message: "あとさ、やっぱりつらくてさ",
+            empathy_chain: { prev_reply_empathy: false, ...(res1.empathy_chain as object) },
+          }),
+        ),
+        second.deps,
+      ),
+    );
+    expect(res2).toMatchObject({
+      aizuchi_type: "empathize_negative",
+      band: "中",
+      empathy_chain: { streak: 1, pending: 0 },
+      judgment: { final_band: "中" },
+    });
+    expect((res2.judgment as { steps: string[] }).steps.at(-1)).toBe("⑤ 前回の共感が流れたようなので、強さを一段下げた");
+  });
+
+  it("怒り応答のときは入力の状態をそのまま返す", async () => {
+    const { deps } = setup({}, jevResponseBody({ hostilityToPartner: 0.9 }));
+    const body = await readJson(
+      await handleRequest(
+        post(validRequest({ empathy_chain: { prev_reply_empathy: true, streak: 2, pending: 1 } })),
+        deps,
+      ),
+    );
+    expect(body).toMatchObject({ anger: true, empathy_chain: { streak: 2, pending: 1 } });
+  });
+
+  it.each([
+    ["オブジェクトでない", "x"],
+    ["null", null],
+    ["キー不足", { prev_reply_empathy: false, streak: 0 }],
+    ["未知キー", { prev_reply_empathy: false, streak: 0, pending: 0, extra: 1 }],
+    ["prev_reply_empathy が真偽値でない", { prev_reply_empathy: "true", streak: 0, pending: 0 }],
+    ["streak が範囲外", { prev_reply_empathy: false, streak: 11, pending: 0 }],
+    ["pending が負", { prev_reply_empathy: false, streak: 0, pending: -1 }],
+    ["pending が小数", { prev_reply_empathy: false, streak: 0, pending: 0.5 }],
+  ])("不正な empathy_chain（%s）は 400", async (_, chain) => {
+    const { deps, fetch } = setup();
+    await expectError(await handleRequest(post(validRequest({ empathy_chain: chain })), deps), 400, "invalid_request");
+    expect(fetch.calls).toHaveLength(0);
   });
 });
 
@@ -344,7 +431,7 @@ async function expectFallback(response: Response, logs: string[] = []): Promise<
   expect(response.status).toBe(200);
   const text = await response.text();
   const body = JSON.parse(text) as Record<string, unknown>;
-  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", anger: false, judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, intensity_stages: [], stance_shown_percent: null, self_deprecation_percent: null, hostility_percent: null, anger: false, expressed_intensity_level: null, expressed_intensity_percent: null, expressed_intensity_stages: [], follow_up: false, steps: ["判定が取れなかったので、いちばん無難な相槌を返しました"], gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
+  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", anger: false, topic_wrap: false, empathy_chain: { streak: 0, pending: 0 }, judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, intensity_stages: [], stance_shown_percent: null, self_deprecation_percent: null, hostility_percent: null, topic_wrap_percent: null, topic_wrap: false, anger: false, expressed_intensity_level: null, expressed_intensity_percent: null, expressed_intensity_stages: [], follow_up: false, steps: ["判定が取れなかったので、いちばん無難な相槌を返しました"], gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
   // 内部エラーの詳細やキーは応答にもログにも出さない。ログに発話内容を残さない。
   expect(text).not.toMatch(/error|Jev|secret/i);
   expect(text).not.toContain(API_KEY);

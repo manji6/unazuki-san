@@ -12,7 +12,12 @@ export type AizuchiType = (typeof AIZUCHI_TYPES)[number];
 export const BANDS = ["弱", "中", "強"] as const;
 export type Band = (typeof BANDS)[number];
 
-export type Dictionary = Record<AizuchiType, Record<Band, readonly string[]>>;
+/** 「なるほど」型の辞書キー（相槌5種とは別の任意キー） */
+export const TOPIC_WRAP = "topic_wrap";
+
+export type Dictionary = Record<AizuchiType, Record<Band, readonly string[]>> & {
+  topic_wrap?: Record<Band, readonly string[]>;
+};
 
 export interface Character {
   id: string;
@@ -46,6 +51,8 @@ export interface AizuchiRequest {
   consecutive_user_messages: number;
   last_aizuchi_type: AizuchiType | null;
   recent_aizuchi_texts: string[];
+  /** 共感の連鎖管理の状態（クライアントが前回応答の値を引き継ぐ。無ければ初期状態として扱う） */
+  empathy_chain?: { prev_reply_empathy: boolean; streak: number; pending: number };
 }
 
 /** 種類の短い日本語名（クライアントの TYPE_LABELS と同じ） */
@@ -83,6 +90,10 @@ export interface JudgmentSummary {
   self_deprecation_percent: number | null;
   /** 聞き手への当たり口調の確率（hostility_to_partner を % 化） */
   hostility_percent: number | null;
+  /** 話題の区切り（なるほど型）の確率（topic_wrap を % 化。判定が取れなかったときは null） */
+  topic_wrap_percent: number | null;
+  /** 「なるほど」型に差し替えたか */
+  topic_wrap: boolean;
   /** 当たり口調を検知して怒り応答を返したか */
   anger: boolean;
   /** 発話に表れた感情の強さ（Score argmax、1〜5）とその確率 */
@@ -106,6 +117,10 @@ export interface AizuchiResponse {
   band: Band;
   /** 当たり口調への怒り応答のとき true（このとき aizuchi_type は表示用の仮値で、last_aizuchi_type は更新しない） */
   anger: boolean;
+  /** 「なるほど」型の辞書に差し替えたとき true */
+  topic_wrap: boolean;
+  /** 共感の連鎖管理の状態（クライアントは次のリクエストへ引き継ぐ） */
+  empathy_chain: { streak: number; pending: number };
   judgment: JudgmentSummary;
 }
 

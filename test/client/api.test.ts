@@ -10,6 +10,7 @@ const body = {
   consecutive_user_messages: 1,
   last_aizuchi_type: null,
   recent_aizuchi_texts: [],
+  empathy_chain: { prev_reply_empathy: false, streak: 0, pending: 0 },
 };
 
 describe("requestAizuchi", () => {
@@ -122,6 +123,35 @@ describe("parseReply の判定サマリー", () => {
     expect(reply?.anger).toBe(true);
     expect(reply?.judgment?.hostility_percent).toBe(83);
     expect(reply?.judgment?.anger).toBe(true);
+  });
+
+  it("topic_wrap と empathy_chain を受け取り、不正な値は取り込まない", () => {
+    const reply = parseReply({
+      messages: ["なるほどね"],
+      aizuchi_type: "nod_listen",
+      band: "中",
+      topic_wrap: true,
+      empathy_chain: { streak: 2, pending: 1 },
+      judgment: { available: true, top: [], topic_wrap_percent: 72, topic_wrap: true },
+    });
+    expect(reply?.topic_wrap).toBe(true);
+    expect(reply?.empathy_chain).toEqual({ streak: 2, pending: 1 });
+    expect(reply?.judgment?.topic_wrap_percent).toBe(72);
+    expect(reply?.judgment?.topic_wrap).toBe(true);
+
+    const plain = parseReply({
+      messages: ["うん"],
+      aizuchi_type: "nod_listen",
+      band: "弱",
+      topic_wrap: "yes",
+      empathy_chain: { streak: "2", pending: 1 },
+      judgment: { available: true, top: [], topic_wrap_percent: "72" },
+    });
+    expect(plain?.topic_wrap).toBe(false);
+    expect(plain?.empathy_chain).toBeUndefined();
+    expect(plain?.judgment?.topic_wrap_percent).toBeNull();
+    expect(plain?.judgment?.topic_wrap).toBe(false);
+    expect(parseReply({ messages: ["a"], aizuchi_type: "nod_listen", band: "弱", empathy_chain: null })?.empathy_chain).toBeUndefined();
   });
 
   it("判定サマリーが無ければフォールバック扱いにする", () => {
