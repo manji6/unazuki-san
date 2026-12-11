@@ -62,7 +62,15 @@ function buildSteps(answers: JevAnswers, decision: Decision): string[] {
   if (decision.reason === "selected") {
     const level = intensityLevel(answers.intensity.probabilities);
     const p = percent(answers.intensity.probabilities[level - 1] ?? 0);
-    steps.push(`④ 強さは段階${level}（${p}%）が最頻 → ${decision.band}`);
+    steps.push(`④ 強さは段階${level}（${p}%）が最頻 → ${bandForLevel(level)}`);
+    decision.guards.forEach((guard, i) => {
+      const mark = "⑤⑥"[i];
+      if (guard === "flat_report") {
+        steps.push(`${mark} stance ${percent(answers.stanceShown)}%（ほぼ示されていない）・表明の強さは段階1 → 平坦な報告なので弱に抑えた`);
+      } else {
+        steps.push(`${mark} 自己卑下 ${percent(answers.selfDeprecation)}% → 強さは中までに抑えた`);
+      }
+    });
   }
   return steps;
 }
@@ -86,6 +94,11 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     intensity_level: null,
     intensity_percent: null,
     intensity_stages: [],
+    stance_shown_percent: null,
+    self_deprecation_percent: null,
+    expressed_intensity_level: null,
+    expressed_intensity_percent: null,
+    expressed_intensity_stages: [],
     follow_up: decision.followUp !== null,
     steps: [UNAVAILABLE_STEP],
     gated: decision.reason === "not_finished" || decision.reason === "low_confidence" || decision.reason === "no_empathy_needed",
@@ -101,6 +114,7 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     .sort((a, b) => b.percent - a.percent)
     .slice(0, 3);
   const level = intensityLevel(answers.intensity.probabilities);
+  const expressedLevel = intensityLevel(answers.expressedIntensity.probabilities);
   return {
     ...base,
     raw_type: answers.aizuchiType.choice,
@@ -113,6 +127,11 @@ export function buildJudgmentSummary(answers: JevAnswers | null, decision: Decis
     intensity_percent: percent(answers.intensity.probabilities[level - 1] ?? 0),
     final_band: decision.band ?? bandForLevel(level),
     intensity_stages: answers.intensity.probabilities.map((p, i) => ({ level: i + 1, percent: percent(p) })),
+    stance_shown_percent: percent(answers.stanceShown),
+    self_deprecation_percent: percent(answers.selfDeprecation),
+    expressed_intensity_level: expressedLevel,
+    expressed_intensity_percent: percent(answers.expressedIntensity.probabilities[expressedLevel - 1] ?? 0),
+    expressed_intensity_stages: answers.expressedIntensity.probabilities.map((p, i) => ({ level: i + 1, percent: percent(p) })),
     steps: buildSteps(answers, decision),
   };
 }

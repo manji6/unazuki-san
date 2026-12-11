@@ -40,7 +40,17 @@ export interface JevAnswers {
     /** 段階1〜5に対応する確率（API の "0".."4"） */
     probabilities: [number, number, number, number, number];
   };
+  stanceShown: number;
+  selfDeprecation: number;
+  /** ユーザーが言葉の上で表している感情の強さ（Score） */
+  expressedIntensity: {
+    score: number;
+    confidence: number;
+    probabilities: [number, number, number, number, number];
+  };
 }
+
+type ScoreAnswer = JevAnswers["intensity"];
 
 export type JevErrorKind = "timeout" | "upstream_status" | "invalid_response" | "network";
 
@@ -79,6 +89,25 @@ function fail(reason: string): { ok: false; reason: string } {
   return { ok: false, reason };
 }
 
+/** Score 回答を検証して取り出す。不正なら理由の文字列を返す */
+function parseScore(value: unknown, name: string): ScoreAnswer | string {
+  if (!isPlainObject(value)) return `${name} is missing`;
+  if (typeof value.score !== "number" || !Number.isFinite(value.score)) return `${name}.score is invalid`;
+  if (!isProbability(value.confidence)) return `${name}.confidence is invalid`;
+  if (!isPlainObject(value.probabilities)) return `${name}.probabilities is invalid`;
+  const levels: number[] = [];
+  for (const key of ["0", "1", "2", "3", "4"]) {
+    const p = value.probabilities[key];
+    if (!isProbability(p)) return `${name}.probabilities.${key} is invalid`;
+    levels.push(p);
+  }
+  return {
+    score: value.score,
+    confidence: value.confidence,
+    probabilities: levels as ScoreAnswer["probabilities"],
+  };
+}
+
 /** Jev 応答を検証し、必要な値だけを取り出す */
 export function parseJevAnswers(data: unknown): ValidationResult<JevAnswers> {
   if (!isPlainObject(data) || !isPlainObject(data.answers)) return fail("answers is missing");
@@ -101,19 +130,14 @@ export function parseJevAnswers(data: unknown): ValidationResult<JevAnswers> {
   const empathy = answers.needs_empathy;
   if (!isPlainObject(empathy) || !isProbability(empathy.noul)) return fail("needs_empathy is invalid");
 
-  const intensity = answers.intensity;
-  if (!isPlainObject(intensity)) return fail("intensity is missing");
-  if (typeof intensity.score !== "number" || !Number.isFinite(intensity.score)) {
-    return fail("intensity.score is invalid");
-  }
-  if (!isProbability(intensity.confidence)) return fail("intensity.confidence is invalid");
-  if (!isPlainObject(intensity.probabilities)) return fail("intensity.probabilities is invalid");
-  const levels: number[] = [];
-  for (const key of ["0", "1", "2", "3", "4"]) {
-    const p = intensity.probabilities[key];
-    if (!isProbability(p)) return fail(`intensity.probabilities.${key} is invalid`);
-    levels.push(p);
-  }
+  const intensity = parseScore(answers.intensity, "intensity");
+  if (typeof intensity === "string") return fail(intensity);
+  const expressed = parseScore(answers.expressed_intensity, "expressed_intensity");
+  if (typeof expressed === "string") return fail(expressed);
+  const stance = answers.stance_shown;
+  if (!isPlainObject(stance) || !isProbability(stance.noul)) return fail("stance_shown is invalid");
+  const selfDep = answers.self_deprecation;
+  if (!isPlainObject(selfDep) || !isProbability(selfDep.noul)) return fail("self_deprecation is invalid");
 
   return {
     ok: true,
@@ -121,11 +145,10 @@ export function parseJevAnswers(data: unknown): ValidationResult<JevAnswers> {
       aizuchiType: { choice: type.choice, confidence: type.confidence, probabilities: typeProbabilities },
       isFinished: finished.noul,
       needsEmpathy: empathy.noul,
-      intensity: {
-        score: intensity.score,
-        confidence: intensity.confidence,
-        probabilities: levels as JevAnswers["intensity"]["probabilities"],
-      },
+      intensity,
+      stanceShown: stance.noul,
+      selfDeprecation: selfDep.noul,
+      expressedIntensity: expressed,
     },
   };
 }

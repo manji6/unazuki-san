@@ -17,6 +17,11 @@ export const FALLBACK_JUDGMENT = Object.freeze({
   intensity_level: null,
   intensity_percent: null,
   intensity_stages: [],
+  stance_shown_percent: null,
+  self_deprecation_percent: null,
+  expressed_intensity_level: null,
+  expressed_intensity_percent: null,
+  expressed_intensity_stages: [],
   follow_up: false,
   steps: [FALLBACK_NOTE],
   gated: false,
@@ -38,6 +43,11 @@ export const FALLBACK_JUDGMENT = Object.freeze({
  * @property {number | null} intensity_level
  * @property {number | null} intensity_percent
  * @property {{ level: number, percent: number }[]} intensity_stages
+ * @property {number | null} stance_shown_percent
+ * @property {number | null} self_deprecation_percent
+ * @property {number | null} expressed_intensity_level
+ * @property {number | null} expressed_intensity_percent
+ * @property {{ level: number, percent: number }[]} expressed_intensity_stages
  * @property {boolean} follow_up
  * @property {string[]} steps
  * @property {boolean} gated
@@ -84,6 +94,19 @@ export function judgmentFlow(summary) {
       title: "強さ",
       body: summary.intensity_stages.map((s) => `${s.level}: ${s.percent}%`).join(" "),
     });
+  }
+  if (isNum(summary.stance_shown_percent)) {
+    questions.push({ tag: "Noul", title: "立場・感情の表明", body: `${summary.stance_shown_percent}%` });
+  }
+  if (summary.expressed_intensity_stages.length > 0) {
+    questions.push({
+      tag: "Score",
+      title: "表明の強さ",
+      body: summary.expressed_intensity_stages.map((s) => `${s.level}: ${s.percent}%`).join(" "),
+    });
+  }
+  if (isNum(summary.self_deprecation_percent)) {
+    questions.push({ tag: "Noul", title: "自己卑下", body: `${summary.self_deprecation_percent}%` });
   }
   return { questions, steps: [...summary.steps], final };
 }

@@ -80,10 +80,20 @@ describe("parseReply の判定サマリー", () => {
         needs_empathy_percent: 80,
         intensity_level: 3,
         intensity_percent: 70,
+        stance_shown_percent: 15,
+        self_deprecation_percent: 4,
+        expressed_intensity_level: 2,
+        expressed_intensity_percent: 55,
+        expressed_intensity_stages: [{ level: 2, percent: 55 }, { level: "x", percent: 1 }],
         gated: false,
         note: null,
       },
     });
+    expect(reply?.judgment?.stance_shown_percent).toBe(15);
+    expect(reply?.judgment?.self_deprecation_percent).toBe(4);
+    expect(reply?.judgment?.expressed_intensity_level).toBe(2);
+    expect(reply?.judgment?.expressed_intensity_percent).toBe(55);
+    expect(reply?.judgment?.expressed_intensity_stages).toEqual([{ level: 2, percent: 55 }]);
     expect(reply?.judgment?.available).toBe(true);
     expect(reply?.judgment?.top[0]).toEqual({ type: "empathize_positive", label: "うれしい共感", percent: 60 });
     expect(reply?.judgment?.is_finished_percent).toBe(90);

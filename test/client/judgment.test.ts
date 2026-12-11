@@ -28,6 +28,17 @@ const base = {
     { level: 4, percent: 12 },
     { level: 5, percent: 5 },
   ],
+  stance_shown_percent: 12,
+  self_deprecation_percent: 7,
+  expressed_intensity_level: 2,
+  expressed_intensity_percent: 60,
+  expressed_intensity_stages: [
+    { level: 1, percent: 10 },
+    { level: 2, percent: 60 },
+    { level: 3, percent: 20 },
+    { level: 4, percent: 8 },
+    { level: 5, percent: 2 },
+  ],
   follow_up: false,
   steps: ["① a", "② b"],
   gated: false,
@@ -35,14 +46,20 @@ const base = {
 };
 
 describe("judgmentFlow", () => {
-  it("判定ありは Choice/Noul/Noul/Score の4ブロックと門番ステップ・最終になる", () => {
+  it("判定ありは質問順の7ブロックと門番ステップ・最終になる", () => {
     const flow = judgmentFlow(base);
     expect(flow.questions.map((q) => [q.tag, q.title])).toEqual([
       ["Choice", "種類"],
       ["Noul", "話し終えたか"],
       ["Noul", "同調が要るか"],
       ["Score", "強さ"],
+      ["Noul", "立場・感情の表明"],
+      ["Score", "表明の強さ"],
+      ["Noul", "自己卑下"],
     ]);
+    expect(flow.questions[4]?.body).toBe("12%");
+    expect(flow.questions[5]?.body).toBe("1: 10% 2: 60% 3: 20% 4: 8% 5: 2%");
+    expect(flow.questions[6]?.body).toBe("7%");
     expect(flow.questions[0]?.body).toBe("つらい共感 82% / うなずき 18%\n確信度 76%");
     expect(flow.questions[1]?.body).toBe("48%");
     expect(flow.questions[2]?.body).toBe("72%");
@@ -53,6 +70,16 @@ describe("judgmentFlow", () => {
 
   it("2連バブルのときは最終に添える", () => {
     expect(judgmentFlow({ ...base, follow_up: true }).final).toBe("最終: つらい共感・弱（2連バブル）");
+  });
+
+  it("新フィールドが欠けた判定では新3ブロックだけ出さない", () => {
+    const flow = judgmentFlow({
+      ...base,
+      stance_shown_percent: null,
+      self_deprecation_percent: null,
+      expressed_intensity_stages: [],
+    });
+    expect(flow.questions.map((q) => q.title)).toEqual(["種類", "話し終えたか", "同調が要るか", "強さ"]);
   });
 
   it("判定なしは質問なし・フォールバック文1件・うなずき弱", () => {

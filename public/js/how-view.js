@@ -56,7 +56,7 @@ function flowSection(name) {
   const steps = [
     ["あなたが送信", "送信ボタンか Enter を押したときだけ動きます"],
     ["会話を State（JSON）にまとめる", "直近の会話と、いまの発話をひとまとめに"],
-    ["Jev に4つの質問を1回で聞く", "返ってくるのは確率や段階などの数値だけ"],
+    ["Jev に7つの質問を1回で聞く", "返ってくるのは確率や段階などの数値だけ"],
     ["門番チェック", "迷いがあれば、軽いうなずきに倒します"],
     ["相槌辞書から1文選ぶ", `${name}の辞書から、直近2回と被らない文を`],
     [`${name}が返す`, "強いおどろきのときは、2つ続けて返すことも"],
@@ -105,14 +105,21 @@ function questionsSection() {
     '  "aizuchi_type":  { "type": "choice", … },',
     '  "is_finished":   { "type": "noul", … },',
     '  "needs_empathy": { "type": "noul", … },',
-    '  "intensity":     { "type": "score", … }',
+    '  "intensity":     { "type": "score", … },',
+    '  "stance_shown":  { "type": "noul", … },',
+    '  "expressed_intensity": { "type": "score", … },',
+    '  "self_deprecation": { "type": "noul", … }',
     "}",
   ].join("\n");
 
   const typeOrder = /** @type {(keyof typeof ex.typeProbabilities)[]} */ (Object.keys(ex.typeProbabilities));
 
-  return section("how-questions", "2", "4つの質問（実例）", [
-    h("p", { class: "how-text" }, "サンプルの発話1件に、4つの質問を当てた実際の結果です。"),
+  return section("how-questions", "2", "7つの質問（実例）", [
+    h(
+      "p",
+      { class: "how-text" },
+      "Jev には7つの質問を1回で聞きます。まず、はじめからある4つの質問を、サンプルの発話1件に当てた実際の結果です。",
+    ),
     h("div", { class: "example-utterance" }, [
       h("span", { class: "example-label" }, "発話"),
       h("p", { class: "bubble bubble--user bubble--static" }, ex.utterance),
@@ -146,7 +153,7 @@ function questionsSection() {
         h(
           "p",
           { class: "how-note" },
-          "見ているのは「話全体が終わったか」ではなく「この発話自体が意味として完結しているか」。言いさしの形でも内容が伝わりきっていれば「話し終えた」になります。ただし「まず〜、次に〜」のような列挙・手順の途中は、まだ続きがあるので「まだ途中」です。",
+          "見ているのは「話全体が終わったか」ではなく「この発話自体が意味として完結しているか」。「聞いてほしいことがあって」のような前置き・予告だけの発話は、中身がまだ述べられていないので「まだ途中」です。逆に「〜けど」「〜から」「〜ので」で終わっていても、中身が既に述べられていれば「言い終わり」として一区切りになりえます。「〜て」「〜し」は文脈しだいです。「まず〜、次に〜」のような列挙・手順の途中も、まだ続きがあるので「まだ途中」です。",
         ),
       ]),
       h("article", { class: "question-card" }, [
@@ -169,6 +176,41 @@ function questionsSection() {
           ),
         ),
         h("p", { class: "question-result" }, `→ 段階${level}＝強さ「${walk.band}」`),
+      ]),
+    ]),
+    h("h3", { class: "how-subheading" }, "あとから足した3つの質問"),
+    h(
+      "p",
+      { class: "how-text" },
+      "判定の精度を上げるために、あとから3つの質問を足しました。こちらは実測の数値例を載せず、何を聞くかと使い道だけを説明します。",
+    ),
+    h("div", { class: "question-grid" }, [
+      h("article", { class: "question-card" }, [
+        h("p", { class: "question-kind" }, "Noul・はい／いいえ"),
+        h("h3", { class: "question-title" }, "本人が評価や感情を出した？"),
+        h(
+          "p",
+          { class: "how-note" },
+          "「うれしい」「最悪だった」のように、本人が自分の評価や気持ちを言葉にしているかを聞きます。出来事を淡々と報告しているだけなら「ほぼ出ていない」になり、下の門番チェックのフラット報告ガードで使います。",
+        ),
+      ]),
+      h("article", { class: "question-card" }, [
+        h("p", { class: "question-kind" }, "Score・段階"),
+        h("h3", { class: "question-title" }, "本人の表明はどのくらい強い？"),
+        h(
+          "p",
+          { class: "how-note" },
+          "出来事の大きさではなく、本人の言葉に表れた気持ちの強さを段階で聞きます。いちばん弱い段階のときは、気持ちがほとんど表れていないと見て、フラット報告ガードで使います。",
+        ),
+      ]),
+      h("article", { class: "question-card" }, [
+        h("p", { class: "question-kind" }, "Noul・はい／いいえ"),
+        h("h3", { class: "question-title" }, "自分を低く評価している？"),
+        h(
+          "p",
+          { class: "how-note" },
+          "「私がダメで」のように、自分を下げる言い方かどうかを聞きます。当てはまるときは、強い相槌が逆効果になりやすいので、自己卑下ガードで使います。",
+        ),
       ]),
     ]),
     h("details", { class: "excerpt" }, [
@@ -225,7 +267,7 @@ function gatesSection() {
         "話し終えた？",
         `「話し終えた」が${percent(THRESHOLDS.finished)}以上`,
         percent(EXAMPLE.isFinished),
-        "この発話自体が意味として完結していれば「はい」。列挙や手順の途中は「いいえ」。話の途中でも共感の気持ちがはっきりしていれば、弱めの共感で返す",
+        "この発話自体が意味として完結していれば「はい」。前置き・予告だけの発話や、列挙・手順の途中は「いいえ」。話の途中でも共感の気持ちがはっきりしていれば、弱めの共感で返す",
       ),
       gate(
         "confidence",
@@ -240,6 +282,27 @@ function gatesSection() {
         `同調 ${percent(EXAMPLE.needsEmpathy)}`,
         "おどろき・しめくくりは素通り",
       ),
+    ]),
+    h("p", { class: "how-text" }, "種類と強さが決まったあと、強さを抑える後段のガードが2つあります。"),
+    h("ol", { class: "gates" }, [
+      h("li", { class: "gate" }, [
+        h("div", { class: "gate-node" }, [
+          h("p", { class: "gate-question" }, "フラット報告ガード"),
+          h(
+            "p",
+            { class: "gate-rule" },
+            "本人が評価・感情をほとんど言葉にしておらず（立場・感情の表明がほぼ無い）、表明の強さも一番弱いとき",
+          ),
+          h("p", { class: "gate-extra" }, "出来事が大きくても、相槌の強さを「弱」に抑える。おどろき（surprise）のときは対象外"),
+        ]),
+      ]),
+      h("li", { class: "gate" }, [
+        h("div", { class: "gate-node" }, [
+          h("p", { class: "gate-question" }, "自己卑下ガード"),
+          h("p", { class: "gate-rule" }, "自分を低く評価する発話（「私がダメで」など）のとき"),
+          h("p", { class: "gate-extra" }, "強さを「強」にせず、「中」までに抑える"),
+        ]),
+      ]),
     ]),
     h("div", { class: "gate-result" }, [
       h("p", { class: "gate-result-title" }, "選んだ種類 × 強さで返す"),

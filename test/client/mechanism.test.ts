@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AIZUCHI_TYPES as CLIENT_TYPES, BANDS as CLIENT_BANDS, TYPE_LABELS } from "../../public/js/config.js";
 import { parseCharacter } from "../../public/js/characters.js";
@@ -25,6 +26,7 @@ function answers(
   isFinished: number,
   needsEmpathy: number,
   intensity: Levels,
+  extra: { stance?: number; expressed?: Levels; selfDeprecation?: number } = {},
 ): JevAnswers {
   const probabilities = Object.fromEntries(AIZUCHI_TYPES.map((t) => [t, t === choice ? confidence : 0])) as Record<
     AizuchiType,
@@ -35,6 +37,9 @@ function answers(
     isFinished,
     needsEmpathy,
     intensity: { score: 0, confidence: 0.5, probabilities: intensity },
+    stanceShown: extra.stance ?? 0.9,
+    selfDeprecation: extra.selfDeprecation ?? 0.1,
+    expressedIntensity: { score: 0, confidence: 0.5, probabilities: extra.expressed ?? [0, 0, 1, 0, 0] },
   };
 }
 
@@ -48,6 +53,8 @@ describe("サーバーとの一致", () => {
       lowConfidence: THRESHOLDS.lowConfidence,
       needsEmpathy: THRESHOLDS.needsEmpathy,
       highConfidence: THRESHOLDS.highConfidence,
+      flatStance: THRESHOLDS.flatStance,
+      selfDeprecation: THRESHOLDS.selfDeprecation,
     });
   });
 
@@ -83,6 +90,72 @@ describe("サーバーとの一致", () => {
       }
     }
     expect(cases).toBeGreaterThan(900);
+  });
+
+  it("ガードが発動する入力でも walkGates が decide() と一致する", () => {
+    const flat: Levels = [1, 0, 0, 0, 0];
+    const mid: Levels = [0, 0, 1, 0, 0];
+    const strong: Levels = [0, 0, 0, 1, 0];
+    interface Case {
+      name: string;
+      type: AizuchiType;
+      isFinished?: number;
+      confidence?: number;
+      needsEmpathy?: number;
+      intensity: Levels;
+      stance: number;
+      expressed: Levels;
+      selfDeprecation: number;
+      band: string;
+      guards: string[];
+    }
+    const base = { stance: 0.1, expressed: flat, selfDeprecation: 0.1 };
+    const cases: Case[] = [
+      { ...base, name: "フラット 中→弱", type: "nod_listen", intensity: mid, band: "弱", guards: ["flat_report"] },
+      { ...base, name: "フラット 強→弱", type: "empathize_positive", intensity: strong, band: "弱", guards: ["flat_report"] },
+      { ...base, name: "surprise 除外", type: "surprise", intensity: strong, band: "強", guards: [] },
+      { ...base, name: "stance が境界以上", type: "nod_listen", intensity: mid, stance: 0.15, band: "中", guards: [] },
+      { ...base, name: "表出が段階1でない", type: "nod_listen", intensity: mid, expressed: [0, 1, 0, 0, 0], band: "中", guards: [] },
+      { ...base, name: "元から弱", type: "nod_listen", intensity: flat, band: "弱", guards: [] },
+      { ...base, name: "自己卑下 強→中", type: "empathize_negative", intensity: strong, stance: 0.9, expressed: mid, selfDeprecation: 0.5, band: "中", guards: ["self_deprecation"] },
+      { ...base, name: "自己卑下でも中は据え置き", type: "empathize_negative", intensity: mid, stance: 0.9, expressed: mid, selfDeprecation: 0.9, band: "中", guards: [] },
+      { ...base, name: "両方絡む（フラットが先に弱へ）", type: "empathize_negative", intensity: strong, selfDeprecation: 0.9, band: "弱", guards: ["flat_report"] },
+      { ...base, name: "surprise 強 + 自己卑下", type: "surprise", intensity: strong, selfDeprecation: 0.9, band: "中", guards: ["self_deprecation"] },
+      { ...base, name: "未完でガード無効", type: "nod_listen", isFinished: 0.3, intensity: strong, selfDeprecation: 0.9, band: "弱", guards: [] },
+      { ...base, name: "低確信でガード無効", type: "nod_listen", confidence: 0.3, intensity: strong, selfDeprecation: 0.9, band: "弱", guards: [] },
+      { ...base, name: "同調門番で倒れてガード無効", type: "empathize_positive", confidence: 0.6, needsEmpathy: 0.1, intensity: strong, selfDeprecation: 0.9, band: "弱", guards: [] },
+    ];
+    for (const c of cases) {
+      const confidence = c.confidence ?? 0.9;
+      const isFinished = c.isFinished ?? 0.9;
+      const needsEmpathy = c.needsEmpathy ?? 0.9;
+      const server = decide(
+        answers(c.type, confidence, isFinished, needsEmpathy, c.intensity, {
+          stance: c.stance,
+          expressed: c.expressed,
+          selfDeprecation: c.selfDeprecation,
+        }),
+      );
+      const client = walkGates({
+        selectedType: c.type,
+        confidence,
+        isFinished,
+        needsEmpathy,
+        intensityProbabilities: c.intensity,
+        stanceShown: c.stance,
+        expressedProbabilities: c.expressed,
+        selfDeprecation: c.selfDeprecation,
+      });
+      expect({ name: c.name, type: client.type, band: client.band }).toEqual({
+        name: c.name,
+        type: server.type,
+        band: server.band,
+      });
+      expect(client.band, c.name).toBe(c.band);
+      expect([...server.guards], c.name).toEqual(c.guards);
+      const clientGuards = client.steps.filter((s) => s.id === "flat_report" || s.id === "self_deprecation");
+      expect(clientGuards.map((s) => s.id), c.name).toEqual(c.guards);
+    }
   });
 
   it("言いかけでも共感がはっきりしていれば、図解も種類を保って「弱」", () => {
@@ -124,6 +197,25 @@ describe("実例（最終5種版の実測値）", () => {
     expect(VALIDATION.results.map((r) => r.value)).toEqual(["95%", "100%", "85%"]);
     expect(VALIDATION.missExample).toContain("宝くじ");
     expect(percent(0.61)).toBe("61%");
+  });
+});
+
+describe("仕組みページの文言（7つの質問・後段ガード）", () => {
+  const source = readFileSync("public/js/how-view.js", "utf8");
+
+  it("質問数が7つで、追加3問は数値例なしの別セクションにある", () => {
+    expect(source).toContain("Jev に7つの質問を1回で聞く");
+    expect(source).toContain("7つの質問（実例）");
+    expect(source).not.toContain("4つの質問（実例）");
+    expect(source).not.toContain("Jev に4つの質問");
+    expect(source).toContain("あとから足した3つの質問");
+  });
+
+  it("後段のガード2つと is_finished の物差しが説明されている", () => {
+    expect(source).toContain("フラット報告ガード");
+    expect(source).toContain("自己卑下ガード");
+    expect(source).toContain("前置き・予告だけの発話");
+    expect(source).toContain("「〜て」「〜し」は文脈しだい");
   });
 });
 

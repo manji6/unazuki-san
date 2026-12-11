@@ -42,4 +42,6 @@ export const THRESHOLDS = Object.freeze({
   lowConfidence: 0.4,
   needsEmpathy: 0.5,
   highConfidence: 0.8,
+  flatStance: 0.15,
+  selfDeprecation: 0.5,
 });

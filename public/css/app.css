@@ -880,6 +880,11 @@ button {
   font-size: 15px;
 }
 
+.how-subheading {
+  margin-top: 8px;
+  font: var(--headline);
+}
+
 .question-result {
   font: var(--callout);
   font-weight: 600;
