@@ -17,9 +17,13 @@ export const THRESHOLDS = {
   flatStance: 0.15,
   /** self_deprecation がこれ以上なら自己卑下とみなす */
   selfDeprecation: 0.5,
+  /** hostility_to_partner がこれ以上なら当たり口調とみなし、怒り応答に切り替える */
+  hostility: 0.6,
 } as const;
 
 export type DecisionReason =
+  /** 当たり口調を検知したので、相槌ではなく怒り応答を返す */
+  | "hostility"
   | "not_finished"
   /** 話の途中だが、共感の気持ちがはっきりしているので種類を保って弱に抑えた */
   | "mid_story_empathy"
@@ -37,6 +41,8 @@ export interface Decision {
   followUp: "empathize_positive" | "empathize_negative" | null;
   /** 発動したガード（selected 経路のみ。fallback は空） */
   guards: readonly ("flat_report" | "self_deprecation")[];
+  /** 当たり口調への怒り応答かどうか（true のときだけ付く。type/band は仮値で、文は anger_responses から選ぶ） */
+  anger?: boolean;
 }
 
 /**
@@ -63,6 +69,11 @@ export function fallback(reason: DecisionReason): Decision {
   return { type: "nod_listen", band: "弱", reason, followUp: null, guards: [] };
 }
 
+/** 当たり口調への怒り応答。通常の門番・辞書選択より優先する（判定が取れている場合のみ）。 */
+export function angerDecision(): Decision {
+  return { type: "nod_listen", band: "弱", reason: "hostility", followUp: null, guards: [], anger: true };
+}
+
 /** 強×surprise の2つ目に使う共感の種類。どちらも低すぎれば null（1バブルのみ）。 */
 export function followUpEmpathy(answers: JevAnswers): Decision["followUp"] {
   const positive = answers.aizuchiType.probabilities.empathize_positive;
@@ -74,6 +85,9 @@ export function followUpEmpathy(answers: JevAnswers): Decision["followUp"] {
 
 /** Jev の判定値から最終的な相槌タイプと強さを決める */
 export function decide(answers: JevAnswers): Decision {
+  // 当たり口調のゲートキーパーは門番より前に判定する。即発動で、段階的な警告はしない。
+  if (answers.hostilityToPartner >= THRESHOLDS.hostility) return angerDecision();
+
   const { choice, confidence } = answers.aizuchiType;
 
   if (answers.isFinished < THRESHOLDS.finished) {
@@ -143,6 +157,8 @@ export function composeMessages(
   random: Random,
 ): string[] {
   const avoid = recentTexts.slice(-2);
+  // 怒り応答は相槌辞書ではなく専用リストから1文だけ返す（2連バブルなし）
+  if (decision.anger) return [pickText(character.anger_responses, avoid, random)];
   const first = pickText(character.dictionary[decision.type][decision.band], avoid, random);
   if (!decision.followUp) return [first];
   const second = pickText(character.dictionary[decision.followUp]["中"], [...avoid, first], random);

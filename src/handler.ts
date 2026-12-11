@@ -171,6 +171,7 @@ async function handleAizuchi(request: Request, deps: HandlerDeps): Promise<Respo
     messages,
     aizuchi_type: decision.type,
     band: decision.band,
+    anger: decision.anger ?? false,
     judgment: buildJudgmentSummary(answers, decision),
   };
   return json(response, 200);

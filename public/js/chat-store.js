@@ -33,7 +33,7 @@ export const FALLBACK_BAND = "弱";
  * @property {number} consecutive_user_messages
  * @property {string | null} last_aizuchi_type
  * @property {string[]} recent_aizuchi_texts
- * @typedef {{ messages: string[], aizuchi_type: string, band: string, judgment?: import("./judgment.js").JudgmentSummary }} AizuchiReply
+ * @typedef {{ messages: string[], aizuchi_type: string, band: string, anger?: boolean, judgment?: import("./judgment.js").JudgmentSummary }} AizuchiReply
  */
 
 /** 文字数（サロゲートペアを1文字として数える。サーバーと同じ数え方） */
@@ -184,7 +184,8 @@ export function fallbackReply(conversation, character, random) {
  * @returns {string[]}
  */
 export function acceptReply(conversation, reply) {
-  conversation.lastAizuchiType = reply.aizuchi_type;
+  // 怒り応答は相槌ではないので、種類の履歴（last_aizuchi_type）は更新しない
+  if (!reply.anger) conversation.lastAizuchiType = reply.aizuchi_type;
   conversation.recentAizuchiTexts = [...conversation.recentAizuchiTexts, ...reply.messages].slice(
     -LIMITS.maxRecentAizuchiTexts,
   );

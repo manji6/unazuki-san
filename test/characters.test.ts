@@ -30,6 +30,20 @@ describe("製品キャラクターデータ", () => {
       }
     }
     expect(total).toBe(90);
+    expect(result.value.anger_responses).toHaveLength(6);
+  });
+
+  it("anger_responses が欠けている・少なすぎる・辞書と重複するなら不正", () => {
+    const missing = makeCharacterData("a");
+    delete missing.anger_responses;
+    expect(validateCharacter(missing, "a").ok).toBe(false);
+    expect(validateCharacter(makeCharacterData("a", { anger_responses: ["x", "y"] }), "a").ok).toBe(false);
+    expect(
+      validateCharacter(makeCharacterData("a", { anger_responses: ["a:nod_listen:弱:0", "b", "c"] }), "a").ok,
+    ).toBe(false);
+    expect(
+      validateCharacter(makeCharacterData("a", { anger_responses: ["b", "b", "c"] }), "a").ok,
+    ).toBe(false);
   });
 });
 

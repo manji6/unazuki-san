@@ -22,6 +22,8 @@ export interface Character {
   partner_description: string;
   tone: string;
   dictionary: Dictionary;
+  /** 当たり口調を検知したときに返す怒り応答（相槌辞書とは独立の文リスト） */
+  anger_responses: readonly string[];
 }
 
 export interface CharacterIndex {
@@ -79,6 +81,10 @@ export interface JudgmentSummary {
   stance_shown_percent: number | null;
   /** 自己卑下の確率（self_deprecation を % 化） */
   self_deprecation_percent: number | null;
+  /** 聞き手への当たり口調の確率（hostility_to_partner を % 化） */
+  hostility_percent: number | null;
+  /** 当たり口調を検知して怒り応答を返したか */
+  anger: boolean;
   /** 発話に表れた感情の強さ（Score argmax、1〜5）とその確率 */
   expressed_intensity_level: number | null;
   expressed_intensity_percent: number | null;
@@ -98,6 +104,8 @@ export interface AizuchiResponse {
   messages: string[];
   aizuchi_type: AizuchiType;
   band: Band;
+  /** 当たり口調への怒り応答のとき true（このとき aizuchi_type は表示用の仮値で、last_aizuchi_type は更新しない） */
+  anger: boolean;
   judgment: JudgmentSummary;
 }
 

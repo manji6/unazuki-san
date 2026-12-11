@@ -19,6 +19,8 @@ export const FALLBACK_JUDGMENT = Object.freeze({
   intensity_stages: [],
   stance_shown_percent: null,
   self_deprecation_percent: null,
+  hostility_percent: null,
+  anger: false,
   expressed_intensity_level: null,
   expressed_intensity_percent: null,
   expressed_intensity_stages: [],
@@ -45,6 +47,8 @@ export const FALLBACK_JUDGMENT = Object.freeze({
  * @property {{ level: number, percent: number }[]} intensity_stages
  * @property {number | null} stance_shown_percent
  * @property {number | null} self_deprecation_percent
+ * @property {number | null} hostility_percent
+ * @property {boolean} anger
  * @property {number | null} expressed_intensity_level
  * @property {number | null} expressed_intensity_percent
  * @property {{ level: number, percent: number }[]} expressed_intensity_stages
@@ -74,7 +78,9 @@ export function judgmentFlow(summary) {
     const steps = summary.steps.length > 0 ? summary.steps : FALLBACK_JUDGMENT.steps;
     return { questions: [], steps: [...steps], final: "最終: うなずき・弱" };
   }
-  const final = `最終: ${summary.final_type_label}・${summary.final_band}${summary.follow_up ? "（2連バブル）" : ""}`;
+  const final = summary.anger
+    ? "最終: 怒り応答（警告）"
+    : `最終: ${summary.final_type_label}・${summary.final_band}${summary.follow_up ? "（2連バブル）" : ""}`;
   /** @type {JudgmentFlow["questions"]} */
   const questions = [];
   if (summary.top.length > 0) {
@@ -107,6 +113,9 @@ export function judgmentFlow(summary) {
   }
   if (isNum(summary.self_deprecation_percent)) {
     questions.push({ tag: "Noul", title: "自己卑下", body: `${summary.self_deprecation_percent}%` });
+  }
+  if (isNum(summary.hostility_percent)) {
+    questions.push({ tag: "Noul", title: "当たり口調", body: `${summary.hostility_percent}%` });
   }
   return { questions, steps: [...summary.steps], final };
 }

@@ -64,6 +64,7 @@ describe("POST /api/aizuchi 成功", () => {
       messages: ["alpha:empathize_positive:中:0"],
       aizuchi_type: "empathize_positive",
       band: "中",
+      anger: false,
       judgment: {
         available: true,
         final_type: "empathize_positive",
@@ -90,6 +91,8 @@ describe("POST /api/aizuchi 成功", () => {
         ],
         stance_shown_percent: 90,
         self_deprecation_percent: 10,
+        hostility_percent: 5,
+        anger: false,
         expressed_intensity_level: 3,
         expressed_intensity_percent: 100,
         expressed_intensity_stages: [
@@ -110,6 +113,22 @@ describe("POST /api/aizuchi 成功", () => {
         note: null,
       },
     });
+  });
+
+  it("当たり口調（hostility >= 0.6）は怒り応答だけを返し、サマリーに検知ステップが出る", async () => {
+    const { deps } = setup({}, jevResponseBody({ hostilityToPartner: 0.83 }));
+    const body = (await readJson(await handleRequest(post(validRequest()), deps))) as {
+      messages: string[];
+      anger: boolean;
+      judgment: { anger: boolean; hostility_percent: number; steps: string[]; note: string | null; follow_up: boolean };
+    };
+    expect(body.messages).toEqual(["alpha:anger:0"]);
+    expect(body.anger).toBe(true);
+    expect(body.judgment.anger).toBe(true);
+    expect(body.judgment.hostility_percent).toBe(83);
+    expect(body.judgment.steps).toEqual(["当たり口調を検知（83%）→ 怒り応答"]);
+    expect(body.judgment.note).toBe("当たり口調を検知したので、怒り応答を返しました");
+    expect(body.judgment.follow_up).toBe(false);
   });
 
   it("ガード発動時は band が下がり、サマリーに ⑤ が出る", async () => {
@@ -325,7 +344,7 @@ async function expectFallback(response: Response, logs: string[] = []): Promise<
   expect(response.status).toBe(200);
   const text = await response.text();
   const body = JSON.parse(text) as Record<string, unknown>;
-  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, intensity_stages: [], stance_shown_percent: null, self_deprecation_percent: null, expressed_intensity_level: null, expressed_intensity_percent: null, expressed_intensity_stages: [], follow_up: false, steps: ["判定が取れなかったので、いちばん無難な相槌を返しました"], gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
+  expect(body).toEqual({ messages: [expect.stringMatching(/^alpha:nod_listen:弱:\d$/)], aizuchi_type: "nod_listen", band: "弱", anger: false, judgment: { available: false, final_type: "nod_listen", final_type_label: "うなずき", final_band: "弱", raw_type: null, raw_type_label: null, top: [], confidence_percent: null, is_finished_percent: null, needs_empathy_percent: null, intensity_level: null, intensity_percent: null, intensity_stages: [], stance_shown_percent: null, self_deprecation_percent: null, hostility_percent: null, anger: false, expressed_intensity_level: null, expressed_intensity_percent: null, expressed_intensity_stages: [], follow_up: false, steps: ["判定が取れなかったので、いちばん無難な相槌を返しました"], gated: false, note: "判定が取れなかったので、いちばん無難な相槌を返しました" } });
   // 内部エラーの詳細やキーは応答にもログにも出さない。ログに発話内容を残さない。
   expect(text).not.toMatch(/error|Jev|secret/i);
   expect(text).not.toContain(API_KEY);

@@ -39,6 +39,7 @@ function answers(
     intensity: { score: 0, confidence: 0.5, probabilities: intensity },
     stanceShown: extra.stance ?? 0.9,
     selfDeprecation: extra.selfDeprecation ?? 0.1,
+    hostilityToPartner: 0.05,
     expressedIntensity: { score: 0, confidence: 0.5, probabilities: extra.expressed ?? [0, 0, 1, 0, 0] },
   };
 }

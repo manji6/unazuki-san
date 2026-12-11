@@ -304,6 +304,11 @@ function gatesSection() {
         ]),
       ]),
     ]),
+    h(
+      "p",
+      { class: "how-note" },
+      "なお、相手に向けた強い当たり口調が検知されたときは、相槌ではなく怒り応答を返すことがあります。",
+    ),
     h("div", { class: "gate-result" }, [
       h("p", { class: "gate-result-title" }, "選んだ種類 × 強さで返す"),
       h("p", { class: "gate-rule" }, "強さは段階1〜2が「弱」、3が「中」、4〜5が「強」"),

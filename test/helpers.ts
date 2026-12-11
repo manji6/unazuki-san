@@ -19,6 +19,7 @@ export function makeCharacterData(id: string, overrides: Record<string, unknown>
     partner_description: `テスト用の聞き役 ${id}`,
     tone: "テスト用の口調",
     dictionary,
+    anger_responses: Array.from({ length: 6 }, (_, i) => `${id}:anger:${i}`),
     ...overrides,
   };
 }
@@ -60,6 +61,8 @@ export interface AnswerOptions {
   stanceShown?: number;
   /** 既定 0.1 */
   selfDeprecation?: number;
+  /** 既定 0.05（当たり口調ではない＝ゲートキーパーは発動しない値） */
+  hostilityToPartner?: number;
   /** 既定は段階3（ガードが発動しない値） */
   expressedProbabilities?: [number, number, number, number, number];
 }
@@ -95,6 +98,7 @@ export function jevResponseBody(options: AnswerOptions = {}): Record<string, unk
         probabilities: Object.fromEntries(expressed.map((p, i) => [String(i), p])),
       },
       self_deprecation: { noul: options.selfDeprecation ?? 0.1 },
+      hostility_to_partner: { noul: options.hostilityToPartner ?? 0.05 },
     },
   };
 }

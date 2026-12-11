@@ -137,6 +137,24 @@ describe("判定を受け取れなかったときの無難な相槌", () => {
   });
 });
 
+describe("acceptReply（怒り応答）", () => {
+  it("怒り応答では lastAizuchiType を更新しないが、文は直近相槌に残す", () => {
+    const store = createChatStore();
+    const conversation = store.get("alpha");
+    acceptReply(conversation, { messages: ["うんうん"], aizuchi_type: "surprise", band: "強" });
+    expect(conversation.lastAizuchiType).toBe("surprise");
+    const texts = acceptReply(conversation, {
+      messages: ["ちょっと待って。なんで私にそんな言い方するの？ひどいよ"],
+      aizuchi_type: "nod_listen",
+      band: "弱",
+      anger: true,
+    });
+    expect(texts).toEqual(["ちょっと待って。なんで私にそんな言い方するの？ひどいよ"]);
+    expect(conversation.lastAizuchiType).toBe("surprise");
+    expect(conversation.recentAizuchiTexts).toEqual(["うんうん", "ちょっと待って。なんで私にそんな言い方するの？ひどいよ"]);
+  });
+});
+
 describe("buildRequest", () => {
   it("サーバーの入力検証を通る形で、対象より前の直近ターンだけを入れる", () => {
     const store = createChatStore();

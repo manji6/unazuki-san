@@ -100,6 +100,30 @@ describe("parseReply の判定サマリー", () => {
     expect(reply?.judgment?.confidence_percent).toBe(88);
   });
 
+  it("怒り応答フラグと hostility を受け取る", () => {
+    const reply = parseReply({
+      messages: ["ちょっと待って。なんで私にそんな言い方するの？ひどいよ"],
+      aizuchi_type: "nod_listen",
+      band: "弱",
+      anger: true,
+      judgment: {
+        available: true,
+        final_type: "nod_listen",
+        final_type_label: "うなずき",
+        final_band: "弱",
+        top: [],
+        hostility_percent: 83,
+        anger: true,
+        steps: ["当たり口調を検知（83%）→ 怒り応答"],
+        gated: false,
+        note: "当たり口調を検知したので、怒り応答を返しました",
+      },
+    });
+    expect(reply?.anger).toBe(true);
+    expect(reply?.judgment?.hostility_percent).toBe(83);
+    expect(reply?.judgment?.anger).toBe(true);
+  });
+
   it("判定サマリーが無ければフォールバック扱いにする", () => {
     const reply = parseReply({ messages: ["a"], aizuchi_type: "nod_listen", band: "弱" });
     expect(reply?.judgment?.available).toBe(false);
