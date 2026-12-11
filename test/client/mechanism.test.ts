@@ -248,6 +248,13 @@ describe("仕組みページの文言（9つの質問・後段ガード）", () 
     expect(source).toContain("前置き・予告だけの発話");
     expect(source).toContain("「〜て」「〜し」は文脈しだい");
   });
+
+  it("共感の連鎖管理（反応を見て次の共感の強さを調整する）が説明されている", () => {
+    expect(source).toContain("次の共感を1段弱めます");
+    expect(source).toContain("共感を1回休んで軽いうなずきに退きます");
+    expect(source).toContain("話題が変わったらこの調整は持ち越さず");
+    expect(source).toContain("共感が受け止められたものとして扱います");
+  });
 });
 
 describe("辞書マトリクス", () => {
